@@ -1170,9 +1170,7 @@ namespace VelsatBackendAPI.Data.Repositories
                 FecPlan = servicio.Fecpreplan,
                 Destino = servicio.Destino,
                 Owner = usuario,
-                // numserviciomovil lee numeromovil como entero: un texto (ej. "Adicional") lo rompe.
-                // Con "0" el procedimiento le asigna el correlativo.
-                NumeroMovil = int.TryParse(servicio.Numero, out _) ? servicio.Numero : "0"
+                NumeroMovil = servicio.Numero
             };
 
             await _doConnection.ExecuteAsync(sql, parameters, transaction: _doTransaction);
