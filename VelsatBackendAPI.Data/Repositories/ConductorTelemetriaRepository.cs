@@ -4,105 +4,122 @@ using VelsatBackendAPI.Model.Telemetria;
 
 namespace VelsatBackendAPI.Data.Repositories
 {
-    // Todas las consultas sobre un conductor existente filtran telemetria = '1', para que este
-    // CRUD nunca lea, modifique ni elimine conductores de otros módulos de la misma tabla.
+    // Vive bajo DefaultConnection (esquema gts): la tabla conductor_telemetria está junto a eventdata,
+    // porque el resumen de conducción cruza ambas por (accountID, driverUniqueId).
     public class ConductorTelemetriaRepository : IConductorTelemetriaRepository
     {
-        private readonly IDbConnection _doConnection;
-        private readonly IDbTransaction? _doTransaction;
+        private readonly IDbConnection _defaultConnection;
+        private readonly IDbTransaction? _defaultTransaction;
 
-        private const string Columnas = @"codtaxi AS Codtaxi, nombres AS Nombres, apellidos AS Apellidos, dni AS Dni,
-                                          telefono AS Telefono, brevete AS Brevete, codusuario AS Codusuario,
-                                          codigo_ibutton AS CodigoIbutton, traccar_driver_id AS TraccarDriverId,
-                                          traccar_sync AS TraccarSync";
+        private const string Columnas = @"id AS Id, codusuario AS Codusuario, codigo_ibutton AS CodigoIbutton,
+                                          nombres AS Nombres, apellidos AS Apellidos, dni AS Dni,
+                                          telefono AS Telefono, estado AS Estado, puntos AS Puntos,
+                                          traccar_driver_id AS TraccarDriverId, traccar_sync AS TraccarSync";
 
-        public ConductorTelemetriaRepository(IDbConnection doConnection, IDbTransaction? doTransaction)
+        public ConductorTelemetriaRepository(IDbConnection defaultConnection, IDbTransaction? defaultTransaction)
         {
-            _doConnection = doConnection;
-            _doTransaction = doTransaction;
+            _defaultConnection = defaultConnection;
+            _defaultTransaction = defaultTransaction;
         }
 
         public async Task<List<ConductorTelemetria>> GetByUsuario(string codusuario)
         {
-            string sql = $@"SELECT {Columnas} FROM taxi
-                            WHERE telemetria = '1' AND codusuario = @Codusuario
+            string sql = $@"SELECT {Columnas} FROM conductor_telemetria
+                            WHERE codusuario = @Codusuario
                             ORDER BY apellidos, nombres";
 
-            var resultado = await _doConnection.QueryAsync<ConductorTelemetria>(
-                sql, new { Codusuario = codusuario }, transaction: _doTransaction);
+            var resultado = await _defaultConnection.QueryAsync<ConductorTelemetria>(
+                sql, new { Codusuario = codusuario }, transaction: _defaultTransaction);
 
             return resultado.ToList();
         }
 
-        public async Task<ConductorTelemetria?> GetById(int codtaxi)
+        public async Task<ConductorTelemetria?> GetById(int id)
         {
-            string sql = $"SELECT {Columnas} FROM taxi WHERE codtaxi = @Codtaxi AND telemetria = '1'";
+            string sql = $"SELECT {Columnas} FROM conductor_telemetria WHERE id = @Id";
 
-            return await _doConnection.QueryFirstOrDefaultAsync<ConductorTelemetria>(
-                sql, new { Codtaxi = codtaxi }, transaction: _doTransaction);
+            return await _defaultConnection.QueryFirstOrDefaultAsync<ConductorTelemetria>(
+                sql, new { Id = id }, transaction: _defaultTransaction);
         }
 
-        // Busca en toda la tabla (no solo telemetría) porque codigo_ibutton es UNIQUE.
-        public async Task<bool> ExisteCodigoIbutton(string codigoIbutton, int? excluirCodtaxi = null)
+        // El iButton es único por cuenta (uq_cuenta_ibutton), no en toda la tabla.
+        public async Task<bool> ExisteCodigoIbutton(string codusuario, string codigoIbutton, int? excluirId = null)
         {
-            const string sql = @"SELECT COUNT(1) FROM taxi
-                                 WHERE codigo_ibutton = @CodigoIbutton
-                                   AND (@ExcluirCodtaxi IS NULL OR codtaxi <> @ExcluirCodtaxi)";
+            const string sql = @"SELECT COUNT(1) FROM conductor_telemetria
+                                 WHERE codusuario = @Codusuario
+                                   AND codigo_ibutton = @CodigoIbutton
+                                   AND (@ExcluirId IS NULL OR id <> @ExcluirId)";
 
-            int total = await _doConnection.ExecuteScalarAsync<int>(
-                sql, new { CodigoIbutton = codigoIbutton, ExcluirCodtaxi = excluirCodtaxi }, transaction: _doTransaction);
+            int total = await _defaultConnection.ExecuteScalarAsync<int>(
+                sql, new { Codusuario = codusuario, CodigoIbutton = codigoIbutton, ExcluirId = excluirId },
+                transaction: _defaultTransaction);
+
+            return total > 0;
+        }
+
+        // El DNI es único por cuenta (uq_cuenta_dni); un DNI vacío (NULL) nunca choca.
+        public async Task<bool> ExisteDni(string codusuario, string dni, int? excluirId = null)
+        {
+            const string sql = @"SELECT COUNT(1) FROM conductor_telemetria
+                                 WHERE codusuario = @Codusuario
+                                   AND dni = @Dni
+                                   AND (@ExcluirId IS NULL OR id <> @ExcluirId)";
+
+            int total = await _defaultConnection.ExecuteScalarAsync<int>(
+                sql, new { Codusuario = codusuario, Dni = dni, ExcluirId = excluirId },
+                transaction: _defaultTransaction);
 
             return total > 0;
         }
 
         public async Task<int> Insert(ConductorTelemetriaRequest conductor)
         {
-            const string sql = @"INSERT INTO taxi
-                                    (nombres, apellidos, dni, telefono, brevete, codusuario, codigo_ibutton, telemetria)
+            const string sql = @"INSERT INTO conductor_telemetria
+                                    (codusuario, codigo_ibutton, nombres, apellidos, dni, telefono, estado)
                                  VALUES
-                                    (@Nombres, @Apellidos, @Dni, @Telefono, @Brevete, @Codusuario, @CodigoIbutton, '1');
+                                    (@Codusuario, @CodigoIbutton, @Nombres, @Apellidos, @Dni, @Telefono, @Estado);
                                  SELECT LAST_INSERT_ID();";
 
-            return await _doConnection.QuerySingleAsync<int>(sql, conductor, transaction: _doTransaction);
+            return await _defaultConnection.QuerySingleAsync<int>(sql, conductor, transaction: _defaultTransaction);
         }
 
         // traccar_sync vuelve a 0: solo pasa a 1 cuando Traccar confirma el cambio.
-        public async Task<int> Update(int codtaxi, ConductorTelemetriaRequest conductor)
+        public async Task<int> Update(int id, ConductorTelemetriaRequest conductor)
         {
-            const string sql = @"UPDATE taxi
-                                 SET nombres = @Nombres,
+            const string sql = @"UPDATE conductor_telemetria
+                                 SET codusuario = @Codusuario,
+                                     codigo_ibutton = @CodigoIbutton,
+                                     nombres = @Nombres,
                                      apellidos = @Apellidos,
                                      dni = @Dni,
                                      telefono = @Telefono,
-                                     brevete = @Brevete,
-                                     codusuario = @Codusuario,
-                                     codigo_ibutton = @CodigoIbutton,
+                                     estado = @Estado,
                                      traccar_sync = 0
-                                 WHERE codtaxi = @Codtaxi AND telemetria = '1'";
+                                 WHERE id = @Id";
 
             var parametros = new DynamicParameters(conductor);
-            parametros.Add("Codtaxi", codtaxi);
+            parametros.Add("Id", id);
 
-            return await _doConnection.ExecuteAsync(sql, parametros, transaction: _doTransaction);
+            return await _defaultConnection.ExecuteAsync(sql, parametros, transaction: _defaultTransaction);
         }
 
-        public async Task<int> Delete(int codtaxi)
+        public async Task<int> Delete(int id)
         {
-            const string sql = "DELETE FROM taxi WHERE codtaxi = @Codtaxi AND telemetria = '1'";
+            const string sql = "DELETE FROM conductor_telemetria WHERE id = @Id";
 
-            return await _doConnection.ExecuteAsync(sql, new { Codtaxi = codtaxi }, transaction: _doTransaction);
+            return await _defaultConnection.ExecuteAsync(sql, new { Id = id }, transaction: _defaultTransaction);
         }
 
-        public async Task<int> ActualizarEstadoTraccar(int codtaxi, int? traccarDriverId, bool traccarSync)
+        public async Task<int> ActualizarEstadoTraccar(int id, int? traccarDriverId, bool traccarSync)
         {
-            const string sql = @"UPDATE taxi
+            const string sql = @"UPDATE conductor_telemetria
                                  SET traccar_driver_id = @TraccarDriverId, traccar_sync = @TraccarSync
-                                 WHERE codtaxi = @Codtaxi AND telemetria = '1'";
+                                 WHERE id = @Id";
 
-            return await _doConnection.ExecuteAsync(
+            return await _defaultConnection.ExecuteAsync(
                 sql,
-                new { Codtaxi = codtaxi, TraccarDriverId = traccarDriverId, TraccarSync = traccarSync },
-                transaction: _doTransaction);
+                new { Id = id, TraccarDriverId = traccarDriverId, TraccarSync = traccarSync },
+                transaction: _defaultTransaction);
         }
     }
 }

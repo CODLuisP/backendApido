@@ -118,7 +118,7 @@ namespace VelsatBackendAPI.Data.Repositories
                 new ServiciosRutasRepository(DOConnection, _doTransaction));
 
             _conductorTelemetriaRepository = new Lazy<IConductorTelemetriaRepository>(() =>
-                new ConductorTelemetriaRepository(DOConnection, _doTransaction));
+                new ConductorTelemetriaRepository(DefaultConnection, _defaultTransaction));
         }
 
         // ✅ Conexión principal con inicialización thread-safe y retry logic
