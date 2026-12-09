@@ -15,6 +15,11 @@ namespace VelsatBackendAPI.Data.Repositories
         // Borra las filas del día de la cuenta y guarda las nuevas (solo con IUnitOfWork, dentro de su transacción).
         Task ReemplazarDia(string codusuario, DateTime fecha, IReadOnlyCollection<ConduccionResumenFila> filas);
 
+        // Configuración del puntaje de la cuenta; null si nunca la configuró.
+        Task<ConduccionConfig?> GetConfig(string codusuario);
+
+        Task GuardarConfig(string codusuario, ConduccionConfig config);
+
         Task GuardarControl(string codusuario, DateTime fecha, string estado, string? mensaje);
     }
 }

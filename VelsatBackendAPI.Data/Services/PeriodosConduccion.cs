@@ -91,16 +91,13 @@ namespace VelsatBackendAPI.Data.Services
             return (new PeriodoConduccion
             {
                 Tipo = tipo,
-                Desde = ini,
-                Hasta = fin,
+                // Sin Kind: son hora de Perú y el JSON no debe llevar el sufijo Z.
+                Desde = DateTime.SpecifyKind(ini, DateTimeKind.Unspecified),
+                Hasta = DateTime.SpecifyKind(fin, DateTimeKind.Unspecified),
                 DesdeUnix = ToUnix(ini),
                 HastaUnix = ToUnix(fin)
             }, null);
         }
-
-        // Último instante (Unix UTC) que ya pudo pasar a historicos: el final del día (hoy - 7), hora de Perú.
-        public static long FinHistoricos(DateTime ahoraPeru) =>
-            ToUnix(FinDeDia(ahoraPeru.Date.AddDays(-DiasDeRetrasoDepuracion)));
 
         public static bool TryParseFecha(string? texto, out DateTime fecha) =>
             DateTime.TryParse(texto, CultureInfo.InvariantCulture, DateTimeStyles.None, out fecha);

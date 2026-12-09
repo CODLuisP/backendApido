@@ -1,6 +1,7 @@
 namespace VelsatBackendAPI.Model.Telemetria
 {
-    // Rango de fechas ya resuelto (hora de Perú, UTC-5) con el que se consulta eventdata.
+    // Rango de fechas ya resuelto, en hora de Perú (UTC-5). El resumen se guarda por día, así que
+    // la consulta usa solo la parte de fecha de Desde y Hasta.
     public class PeriodoConduccion
     {
         public string Tipo { get; set; } = "hoy";
@@ -8,6 +9,29 @@ namespace VelsatBackendAPI.Model.Telemetria
         public DateTime Hasta { get; set; }
         public long DesdeUnix { get; set; }
         public long HastaUnix { get; set; }
+    }
+
+    // Columnas numéricas de la pantalla, iguales para vehículos y conductores.
+    public class ConduccionMetricas
+    {
+        // 0 a 10, un decimal. null si en el período hubo menos de 10 km (no alcanza para puntuar).
+        public decimal? Puntos { get; set; }
+
+        public decimal Km { get; set; }
+
+        // Segundos. El front lo muestra como hh:mm.
+        public int TiempoConduccionSeg { get; set; }
+
+        // km por galón. null si no hay datos de combustible.
+        public decimal? ConsumoMedioKmGal { get; set; }
+
+        public int Frenadas { get; set; }
+        public int Aceleraciones { get; set; }
+        public int Giros { get; set; }
+        public int Excesos { get; set; }
+
+        // Segundos de ralentí. Poco fiable mientras la ignición no esté conectada en los equipos.
+        public int RalentiSeg { get; set; }
     }
 
     // Un conductor que manejó el vehículo dentro del período.
@@ -22,20 +46,82 @@ namespace VelsatBackendAPI.Model.Telemetria
         public bool Registrado { get; set; }
     }
 
-    public class ConduccionVehiculo
+    public class ConduccionVehiculo : ConduccionMetricas
     {
         public string Placa { get; set; } = "";
 
-        // Conductores en el orden en que aparecieron dentro del período.
         public List<ConduccionConductor> Conductores { get; set; } = new();
 
-        // true si hubo registros sin conductor, o si el vehículo no reportó nada en el período.
+        // true si hubo actividad sin conductor identificado, o si el vehículo no tuvo actividad en el período.
         public bool SinConductor { get; set; }
+    }
+
+    // Fila de la vista "Clasificar por conductores".
+    public class ConduccionConductorResumen : ConduccionMetricas
+    {
+        public int? Id { get; set; }
+        public string CodigoIbutton { get; set; } = "";
+        public string? Nombre { get; set; }
+        public bool Registrado { get; set; }
+
+        // true en la fila "Ningún conductor" (actividad sin iButton).
+        public bool SinConductor { get; set; }
+
+        public List<string> Placas { get; set; } = new();
     }
 
     public class ConduccionVehiculosResponse
     {
         public PeriodoConduccion Periodo { get; set; } = new();
+
+        // Hora de Perú de la última actualización de los datos del período; null si aún no hay datos.
+        public DateTime? UltimaActualizacion { get; set; }
+
         public List<ConduccionVehiculo> Vehiculos { get; set; } = new();
+    }
+
+    public class ConduccionConductoresResponse
+    {
+        public PeriodoConduccion Periodo { get; set; } = new();
+        public DateTime? UltimaActualizacion { get; set; }
+        public List<ConduccionConductorResumen> Conductores { get; set; } = new();
+    }
+
+    // Suma del resumen diario de un (placa, conductor) en el período. Uso interno entre repositorio y cálculo.
+    public class ConduccionAcumulado
+    {
+        public string Placa { get; set; } = "";
+        public string CodigoIbutton { get; set; } = "";
+        public decimal Km { get; set; }
+        public decimal KmConLitros { get; set; }     // km de los días que sí tienen dato de combustible
+        public decimal Litros { get; set; }
+        public int SegConduccion { get; set; }
+        public int Frenadas { get; set; }
+        public int Aceleraciones { get; set; }
+        public int Giros { get; set; }
+        public int Excesos { get; set; }
+        public int SegRalenti { get; set; }
+        public DateTime? Actualizado { get; set; }
+    }
+
+    public class ConductorRegistrado
+    {
+        public int Id { get; set; }
+        public string CodigoIbutton { get; set; } = "";
+        public string? Nombres { get; set; }
+        public string? Apellidos { get; set; }
+    }
+
+    // Puntos que se descuentan por cada evento cada 100 km (se parte de 10). Una fila por cuenta
+    // en conduccion_config; sin fila se usan estos valores.
+    public class ConduccionConfig
+    {
+        public decimal PtsFrenada { get; set; } = 1.00m;
+        public decimal PtsAceleracion { get; set; } = 0.50m;
+        public decimal PtsGiro { get; set; } = 0.75m;
+        public decimal PtsExceso { get; set; } = 1.00m;
+
+        // Con menos km que esto en el período no se calcula puntaje.
+        public decimal KmMinimo { get; set; } = 10;
     }
 }

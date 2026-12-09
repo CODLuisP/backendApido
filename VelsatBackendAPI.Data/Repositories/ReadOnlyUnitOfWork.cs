@@ -97,7 +97,7 @@ namespace VelsatBackendAPI.Data.Repositories
 
             _conduccionResumenRepository = new Lazy<IConduccionResumenRepository>(() => new ConduccionResumenRepository(DefaultConnection, null));
 
-            _conduccionEficienteRepository = new Lazy<IConduccionEficienteRepository>(() => new ConduccionEficienteRepository(DefaultConnection, SecondConnection, null, null));
+            _conduccionEficienteRepository = new Lazy<IConduccionEficienteRepository>(() => new ConduccionEficienteRepository(DefaultConnection, null));
         }
 
         private MySqlConnection DefaultConnection

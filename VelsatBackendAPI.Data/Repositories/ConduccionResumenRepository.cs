@@ -66,6 +66,27 @@ namespace VelsatBackendAPI.Data.Repositories
             await _connection.ExecuteAsync(sql, filas, transaction: _transaction);
         }
 
+        public Task<ConduccionConfig?> GetConfig(string codusuario) =>
+            _connection.QuerySingleOrDefaultAsync<ConduccionConfig?>(
+                @"SELECT pts_frenada AS PtsFrenada, pts_aceleracion AS PtsAceleracion, pts_giro AS PtsGiro,
+                         pts_exceso AS PtsExceso, km_minimo AS KmMinimo
+                  FROM conduccion_config WHERE codusuario = @Codusuario",
+                new { Codusuario = codusuario }, transaction: _transaction);
+
+        public async Task GuardarConfig(string codusuario, ConduccionConfig config)
+        {
+            const string sql = @"INSERT INTO conduccion_config (codusuario, pts_frenada, pts_aceleracion, pts_giro, pts_exceso, km_minimo)
+                                 VALUES (@Codusuario, @PtsFrenada, @PtsAceleracion, @PtsGiro, @PtsExceso, @KmMinimo)
+                                 ON DUPLICATE KEY UPDATE pts_frenada = VALUES(pts_frenada), pts_aceleracion = VALUES(pts_aceleracion),
+                                     pts_giro = VALUES(pts_giro), pts_exceso = VALUES(pts_exceso), km_minimo = VALUES(km_minimo)";
+
+            await _connection.ExecuteAsync(sql, new
+            {
+                Codusuario = codusuario,
+                config.PtsFrenada, config.PtsAceleracion, config.PtsGiro, config.PtsExceso, config.KmMinimo
+            }, transaction: _transaction);
+        }
+
         public async Task GuardarControl(string codusuario, DateTime fecha, string estado, string? mensaje)
         {
             // Un error suma un intento; un resultado bueno los reinicia.
