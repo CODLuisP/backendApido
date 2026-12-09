@@ -11,10 +11,42 @@ namespace VelsatBackendAPI.Controllers
     public class ConduccionEficienteController : ControllerBase
     {
         private readonly IReadOnlyUnitOfWork _readOnlyUow;
+        private readonly IConduccionResumenService _resumenService;
 
-        public ConduccionEficienteController(IReadOnlyUnitOfWork readOnlyUow)
+        public ConduccionEficienteController(IReadOnlyUnitOfWork readOnlyUow, IConduccionResumenService resumenService)
         {
             _readOnlyUow = readOnlyUow;
+            _resumenService = resumenService;
+        }
+
+        // POST api/conduccioneficiente/recalcular?codusuario=movilbus&fecha=2026-12-08
+        // Uso interno (pruebas y correcciones): vuelve a leer Traccar y rehace el resumen de ese día.
+        // El día queda cerrado si ya terminó y parcial si es hoy. Solo admite los últimos 7 días.
+        [HttpPost("recalcular")]
+        public async Task<IActionResult> Recalcular([FromQuery] string codusuario, [FromQuery] string fecha, CancellationToken ct)
+        {
+            if (string.IsNullOrWhiteSpace(codusuario))
+            {
+                return BadRequest(new { mensaje = "El parámetro codusuario es requerido." });
+            }
+
+            if (!DateTime.TryParseExact(fecha, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.None, out var dia))
+            {
+                return BadRequest(new { mensaje = "La fecha debe tener el formato yyyy-MM-dd." });
+            }
+
+            DateTime hoy = PeriodosConduccion.AhoraPeru().Date;
+            if (dia > hoy || (hoy - dia).TotalDays >= PeriodosConduccion.DiasDeRetrasoDepuracion)
+            {
+                return BadRequest(new { mensaje = "Solo se pueden recalcular los últimos 7 días, hasta hoy." });
+            }
+
+            var r = await _resumenService.ProcesarDiaAsync(codusuario, dia, cerrar: dia < hoy, ct);
+
+            return r.Exito
+                ? Ok(new { codusuario, fecha = dia.ToString("yyyy-MM-dd"), filas = r.Filas })
+                : StatusCode(502, new { mensaje = r.Error });
         }
 
         // GET api/conduccioneficiente/vehiculos?codusuario=movilbus

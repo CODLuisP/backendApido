@@ -42,6 +42,7 @@ namespace VelsatBackendAPI.Data.Repositories
         private readonly Lazy<IServiciosRutasRepository> _serviciosRutasRepository;
         private readonly Lazy<IServicioActualRepository> _servicioActualRepository;
         private readonly Lazy<IConductorTelemetriaRepository> _conductorTelemetriaRepository;
+        private readonly Lazy<IConduccionResumenRepository> _conduccionResumenRepository;
         private readonly Lazy<IConduccionEficienteRepository> _conduccionEficienteRepository;
 
 
@@ -93,6 +94,8 @@ namespace VelsatBackendAPI.Data.Repositories
             _servicioActualRepository = new Lazy<IServicioActualRepository>(() => new ServicioActualRepository(DefaultConnection, DOConnection));
 
             _conductorTelemetriaRepository = new Lazy<IConductorTelemetriaRepository>(() => new ConductorTelemetriaRepository(DefaultConnection, null));
+
+            _conduccionResumenRepository = new Lazy<IConduccionResumenRepository>(() => new ConduccionResumenRepository(DefaultConnection, null));
 
             _conduccionEficienteRepository = new Lazy<IConduccionEficienteRepository>(() => new ConduccionEficienteRepository(DefaultConnection, SecondConnection, null, null));
         }
@@ -376,6 +379,17 @@ namespace VelsatBackendAPI.Data.Repositories
                 if (_disposed)
                     throw new ObjectDisposedException(nameof(ReadOnlyUnitOfWork));
                 return _servicioActualRepository.Value;
+            }
+        }
+
+        public IConduccionResumenRepository ConduccionResumenRepository
+        {
+            get
+            {
+                if (_disposed)
+                    throw new ObjectDisposedException(nameof(ReadOnlyUnitOfWork));
+
+                return _conduccionResumenRepository.Value;
             }
         }
 

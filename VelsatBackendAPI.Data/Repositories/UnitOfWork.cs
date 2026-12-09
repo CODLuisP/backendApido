@@ -43,6 +43,7 @@ namespace VelsatBackendAPI.Data.Repositories
         private readonly Lazy<IConfiguracionRepository> _configuracionRepository;
         private readonly Lazy<IServiciosRutasRepository> _serviciosRutasRepository;
         private readonly Lazy<IConductorTelemetriaRepository> _conductorTelemetriaRepository;
+        private readonly Lazy<IConduccionResumenRepository> _conduccionResumenRepository;
 
         private bool _disposed = false;
         private bool _committed = false;
@@ -119,6 +120,9 @@ namespace VelsatBackendAPI.Data.Repositories
 
             _conductorTelemetriaRepository = new Lazy<IConductorTelemetriaRepository>(() =>
                 new ConductorTelemetriaRepository(DefaultConnection, _defaultTransaction));
+
+            _conduccionResumenRepository = new Lazy<IConduccionResumenRepository>(() =>
+                new ConduccionResumenRepository(DefaultConnection, _defaultTransaction));
         }
 
         // ✅ Conexión principal con inicialización thread-safe y retry logic
@@ -482,6 +486,15 @@ namespace VelsatBackendAPI.Data.Repositories
             }
         }
 
+        public IConduccionResumenRepository ConduccionResumenRepository
+        {
+            get
+            {
+                ValidateNotDisposedOrCommitted();
+                return _conduccionResumenRepository.Value;
+            }
+        }
+
         public IConductorTelemetriaRepository ConductorTelemetriaRepository
         {
             get
@@ -680,6 +693,7 @@ namespace VelsatBackendAPI.Data.Repositories
             TryDisposeRepository(_configuracionRepository);
             TryDisposeRepository(_serviciosRutasRepository);
             TryDisposeRepository(_conductorTelemetriaRepository);
+            TryDisposeRepository(_conduccionResumenRepository);
         }
 
         private void TryDisposeRepository<T>(Lazy<T> lazyRepo)
