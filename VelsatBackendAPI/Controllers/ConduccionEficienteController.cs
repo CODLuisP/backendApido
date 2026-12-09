@@ -142,7 +142,7 @@ namespace VelsatBackendAPI.Controllers
         }
 
         // PUT api/conduccioneficiente/configuracion?codusuario=movilbus
-        // Body: { "ptsFrenada": 1, "ptsAceleracion": 0.5, "ptsGiro": 0.75, "ptsExceso": 1, "kmMinimo": 10 }
+        // Body: { "ptsFrenada": 1, "ptsAceleracion": 0.5, "ptsGiro": 0.75, "ptsExceso": 1, "velAltaKmh": 50, "rpmMax": 2500, "kmMinimo": 10 }
         // Reemplaza toda la configuración. El cambio se aplica también a los días pasados, porque los
         // puntos se calculan al consultar.
         [HttpPut("configuracion")]
@@ -162,6 +162,16 @@ namespace VelsatBackendAPI.Controllers
             if (puntos.Any(p => p < 0 || p > 10))
             {
                 return BadRequest(new { mensaje = "Los puntos por evento deben estar entre 0 y 10." });
+            }
+
+            if (config.VelAltaKmh < 1 || config.VelAltaKmh > 250)
+            {
+                return BadRequest(new { mensaje = "La velocidad alta debe estar entre 1 y 250 km/h." });
+            }
+
+            if (config.RpmMax < 500 || config.RpmMax > 10000)
+            {
+                return BadRequest(new { mensaje = "Las RPM máximas deben estar entre 500 y 10000." });
             }
 
             if (config.KmMinimo < 0 || config.KmMinimo > 1000)

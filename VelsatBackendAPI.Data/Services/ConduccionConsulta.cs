@@ -88,7 +88,12 @@ namespace VelsatBackendAPI.Data.Services
             m.Km = Math.Round(filas.Sum(f => f.Km), 2);
             m.TiempoConduccionSeg = filas.Sum(f => f.SegConduccion);
             m.Frenadas = filas.Sum(f => f.Frenadas);
+            m.FrenadasAlta = filas.Sum(f => f.FrenadasAlta);
+            m.FrenadasBaja = m.Frenadas - m.FrenadasAlta;
             m.Aceleraciones = filas.Sum(f => f.Aceleraciones);
+            m.AceleracionesAlta = filas.Sum(f => f.AceleracionesAlta);
+            m.AceleracionesBaja = m.Aceleraciones - m.AceleracionesAlta;
+            m.RpmExcesoSeg = filas.Sum(f => f.SegRpmExceso);
             m.Giros = filas.Sum(f => f.Giros);
             m.Excesos = filas.Sum(f => f.Excesos);
             m.RalentiSeg = filas.Sum(f => f.SegRalenti);

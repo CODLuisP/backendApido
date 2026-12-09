@@ -31,10 +31,13 @@ namespace VelsatBackendAPI.Data.Repositories
                                         COALESCE(SUM(r.litros), 0) AS Litros,
                                         CAST(SUM(r.seg_conduccion) AS SIGNED) AS SegConduccion,
                                         CAST(SUM(r.frenadas) AS SIGNED) AS Frenadas,
+                                        CAST(SUM(r.frenadas_alta) AS SIGNED) AS FrenadasAlta,
                                         CAST(SUM(r.aceleraciones) AS SIGNED) AS Aceleraciones,
+                                        CAST(SUM(r.aceleraciones_alta) AS SIGNED) AS AceleracionesAlta,
                                         CAST(SUM(r.giros) AS SIGNED) AS Giros,
                                         CAST(SUM(r.excesos) AS SIGNED) AS Excesos,
                                         CAST(SUM(r.seg_ralenti) AS SIGNED) AS SegRalenti,
+                                        CAST(SUM(r.seg_rpm_exceso) AS SIGNED) AS SegRpmExceso,
                                         MAX(r.updated_at) AS Actualizado
                                  FROM conduccion_resumen_diario r
                                  WHERE r.codusuario = @Codusuario

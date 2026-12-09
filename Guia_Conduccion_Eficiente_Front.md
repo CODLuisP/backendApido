@@ -79,9 +79,14 @@ Respuesta de ejemplo (datos reales del 8 de diciembre):
       "tiempoConduccionSeg": 17501,
       "consumoMedioKmGal": 8.64,
       "frenadas": 7,
+      "frenadasBaja": 7,
+      "frenadasAlta": 0,
       "aceleraciones": 0,
+      "aceleracionesBaja": 0,
+      "aceleracionesAlta": 0,
       "giros": 11,
       "excesos": 0,
+      "rpmExcesoSeg": 0,
       "ralentiSeg": 44108
     }
   ]
@@ -106,7 +111,22 @@ Una fila por vehículo con telemetría de la cuenta, **aunque no haya tenido act
 - Vienen ordenados: primero el que más kilómetros manejó.
 - Si `sinConductor` es `true`, agregar también "Ningún conductor". Pasa cuando hubo actividad sin iButton **o** cuando el vehículo no tuvo actividad.
 
-**Campos extra** (por si quieren una vista de detalle o un tooltip): `frenadas`, `aceleraciones`, `giros`, `excesos` (cantidad de eventos) y `ralentiSeg`.
+**Vista detallada** (columnas de la segunda captura de Frotcom):
+
+| Columna | Campo | Nota |
+|---|---|---|
+| Aceleración a baja velocidad | `aceleracionesBaja` | Aceleraciones bruscas por debajo de la velocidad alta. |
+| Aceleración a alta velocidad | `aceleracionesAlta` | Aceleraciones bruscas a la velocidad alta o más. |
+| Desaceleración a baja velocidad | `frenadasBaja` | Frenadas bruscas por debajo de la velocidad alta. |
+| Desaceleración a alta velocidad | `frenadasAlta` | Frenadas bruscas a la velocidad alta o más. |
+| Giros bruscos | `giros` | Cantidad. |
+| RPM (exceso de revoluciones) | `rpmExcesoSeg` | **Segundos** con las RPM sobre el máximo configurado; convertir a minutos o `hh:mm`. |
+| Exceso de velocidad | `excesos` | Cantidad. |
+| Ralentí | `ralentiSeg` | Ver la advertencia de abajo. |
+| Control crucero | (aún no disponible) | Pendiente: falta confirmar el dato del equipo. |
+
+- `aceleraciones` y `frenadas` son los **totales** (baja + alta). El límite entre baja y alta velocidad se configura en la sección 4 (`velAltaKmh`).
+- Si de un evento no se puede saber la velocidad, cuenta como baja velocidad.
 
 > `ralentiSeg` **no es fiable todavía**: la ignición aún no está conectada físicamente en los equipos y el valor sale inflado (por ejemplo 12 horas en un día). Recomendamos no mostrarlo por ahora.
 
@@ -139,9 +159,14 @@ Mismos parámetros. Respuesta:
       "tiempoConduccionSeg": 14400,
       "consumoMedioKmGal": 9.1,
       "frenadas": 2,
+      "frenadasBaja": 2,
+      "frenadasAlta": 0,
       "aceleraciones": 0,
+      "aceleracionesBaja": 0,
+      "aceleracionesAlta": 0,
       "giros": 1,
       "excesos": 0,
+      "rpmExcesoSeg": 0,
       "ralentiSeg": 0
     },
     {
@@ -156,9 +181,14 @@ Mismos parámetros. Respuesta:
       "tiempoConduccionSeg": 17501,
       "consumoMedioKmGal": 8.64,
       "frenadas": 7,
+      "frenadasBaja": 7,
+      "frenadasAlta": 0,
       "aceleraciones": 0,
+      "aceleracionesBaja": 0,
+      "aceleracionesAlta": 0,
       "giros": 11,
       "excesos": 0,
+      "rpmExcesoSeg": 0,
       "ralentiSeg": 44108
     }
   ]
@@ -187,22 +217,26 @@ GET /api/conduccioneficiente/configuracion?codusuario=movilbus
   "ptsAceleracion": 0.5,
   "ptsGiro": 0.75,
   "ptsExceso": 1.0,
+  "velAltaKmh": 50,
+  "rpmMax": 2500,
   "kmMinimo": 10
 }
 ```
-Si la cuenta nunca la configuró, devuelve estos valores por defecto.
+Si la cuenta nunca la configuró, devuelve estos valores por defecto (los puntos de la fórmula, 50 km/h y 2500 RPM).
 
 ```
 PUT /api/conduccioneficiente/configuracion?codusuario=movilbus
 Content-Type: application/json
 
-{ "ptsFrenada": 1.0, "ptsAceleracion": 0.5, "ptsGiro": 0.75, "ptsExceso": 1.0, "kmMinimo": 10 }
+{ "ptsFrenada": 1.0, "ptsAceleracion": 0.5, "ptsGiro": 0.75, "ptsExceso": 1.0, "velAltaKmh": 50, "rpmMax": 2500, "kmMinimo": 10 }
 ```
-- Reemplaza **toda** la configuración: enviar siempre los cinco campos.
+- Reemplaza **toda** la configuración: enviar siempre los siete campos.
 - `ptsFrenada`, `ptsAceleracion`, `ptsGiro`, `ptsExceso`: entre 0 y 10.
+- `velAltaKmh`: entre 1 y 250. Desde esta velocidad, una frenada o aceleración brusca cuenta "a alta velocidad".
+- `rpmMax`: entre 500 y 10000. Por encima de estas RPM se acumula tiempo de exceso de revoluciones.
 - `kmMinimo`: entre 0 y 1000. Con menos kilómetros que esto en el período, `puntos` sale `null`.
 - Responde 200 con la configuración guardada.
-- **El cambio se aplica también a los días pasados**: los puntos se calculan al consultar, no se guardan.
+- **Los puntos y los km mínimos** se aplican también a los días pasados: se calculan al consultar. En cambio, `velAltaKmh` y `rpmMax` **solo afectan a los cálculos nuevos** (la separación por velocidad y las RPM se guardan al calcular cada día).
 
 Texto sugerido para el formulario:
 
@@ -212,6 +246,8 @@ Texto sugerido para el formulario:
 | `ptsAceleracion` | Puntos que descuenta cada aceleración brusca (por 100 km) |
 | `ptsGiro` | Puntos que descuenta cada giro brusco (por 100 km) |
 | `ptsExceso` | Puntos que descuenta cada exceso de velocidad (por 100 km) |
+| `velAltaKmh` | Velocidad (km/h) desde la que una frenada o aceleración cuenta como "a alta velocidad" |
+| `rpmMax` | RPM máximas permitidas |
 | `kmMinimo` | Kilómetros mínimos para calcular el puntaje |
 
 **Cómo se calcula (para explicarlo al usuario):**
@@ -222,7 +258,7 @@ descuento = (frenadas × ptsFrenada + aceleraciones × ptsAceleracion
 puntos = 10 − descuento      (nunca menos de 0 ni más de 10)
 ```
 
-Con los valores por defecto, 1 frenada en 100 km descuenta 1 punto; en 50 km, 2 puntos; en 200 km, 0,5. El cálculo siempre suma los eventos y los kilómetros de **todo el período** antes de dividir.
+La separación en baja y alta velocidad es informativa: **ambas descuentan igual**. Con los valores por defecto, 1 frenada en 100 km descuenta 1 punto; en 50 km, 2 puntos; en 200 km, 0,5. El cálculo siempre suma los eventos y los kilómetros de **todo el período** antes de dividir.
 
 ---
 

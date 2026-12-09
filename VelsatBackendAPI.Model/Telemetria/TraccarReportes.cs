@@ -50,6 +50,7 @@ namespace VelsatBackendAPI.Model.Telemetria
         public int Id { get; set; }
         public int DeviceId { get; set; }
         public string Type { get; set; } = "";       // "alarm" o "deviceOverspeed"
+        public long? PositionId { get; set; }        // posición del evento (de ahí sale la velocidad)
 
         // Según la versión de Traccar la hora llega como eventTime o como serverTime.
         public DateTimeOffset? EventTime { get; set; }
@@ -65,5 +66,12 @@ namespace VelsatBackendAPI.Model.Telemetria
         public string? Alarm { get; set; }           // hardBraking, hardAcceleration, hardCornering...
         public double? Speed { get; set; }           // nudos (en deviceOverspeed)
         public double? SpeedLimit { get; set; }      // nudos (en deviceOverspeed)
+    }
+
+    // GET api/positions?id=...
+    public class TraccarPosicion
+    {
+        public long Id { get; set; }
+        public double Speed { get; set; }            // nudos
     }
 }

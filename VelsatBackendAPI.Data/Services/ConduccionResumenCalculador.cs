@@ -19,8 +19,13 @@ namespace VelsatBackendAPI.Data.Services
             IReadOnlyList<TraccarParada> paradas,
             IReadOnlyList<TraccarEvento> eventos,
             double? limiteVelocidadNudos,
-            IReadOnlyList<LecturaCombustible> combustible)
+            IReadOnlyList<LecturaCan> lecturas,
+            IReadOnlyDictionary<long, double> velocidadPosicionNudos,
+            ConduccionConfig config)
         {
+            var combustible = lecturas.Where(l => l.Combustible != null).ToList();
+            var rpm = lecturas.Where(l => l.Rpm != null).ToList();
+
             var filas = new Dictionary<string, ConduccionResumenFila>();
 
             ConduccionResumenFila Fila(string codigo)
@@ -102,10 +107,14 @@ namespace VelsatBackendAPI.Data.Services
                 var viaje = ordenados.FirstOrDefault(v => v.StartTime <= hora && hora <= v.EndTime);
                 var fila = Fila(Codigo(viaje?.DriverUniqueId));
 
+                // Frenada y aceleración se separan por la velocidad de la posición del evento. Si no se
+                // pudo obtener, cuenta como baja velocidad (queda en el total).
+                bool alta = EsAltaVelocidad(e, velocidadPosicionNudos, config.VelAltaKmh);
+
                 switch (tipo)
                 {
-                    case "hardBraking": fila.Frenadas++; break;
-                    case "hardAcceleration": fila.Aceleraciones++; break;
+                    case "hardBraking": fila.Frenadas++; if (alta) fila.FrenadasAlta++; break;
+                    case "hardAcceleration": fila.Aceleraciones++; if (alta) fila.AceleracionesAlta++; break;
                     case "hardCornering": fila.Giros++; break;
                     case "deviceOverspeed": fila.Excesos++; break;
                 }
@@ -120,10 +129,43 @@ namespace VelsatBackendAPI.Data.Services
                 Fila(Codigo(anterior?.DriverUniqueId)).SegRalenti += (int)(p.EngineHours / 1000);
             }
 
+            // RPM: segundos con las revoluciones sobre el máximo, del conductor del viaje en curso.
+            foreach (var (instante, segundos) in TramosRpmExceso(rpm, config.RpmMax, fecha))
+            {
+                var viaje = ordenados.FirstOrDefault(v => v.StartTime.ToUnixTimeSeconds() <= instante && instante <= v.EndTime.ToUnixTimeSeconds());
+                Fila(Codigo(viaje?.DriverUniqueId)).SegRpmExceso += segundos;
+            }
+
             return filas.Values
-                .Where(f => f.Km > 0 || f.SegConduccion > 0 || f.Frenadas + f.Aceleraciones + f.Giros + f.Excesos > 0 || f.SegRalenti > 0)
+                .Where(f => f.Km > 0 || f.SegConduccion > 0 || f.Frenadas + f.Aceleraciones + f.Giros + f.Excesos > 0
+                         || f.SegRalenti > 0 || f.SegRpmExceso > 0)
                 .OrderBy(f => f.CodigoIbutton)
                 .ToList();
+        }
+
+        private static bool EsAltaVelocidad(TraccarEvento e, IReadOnlyDictionary<long, double> velocidades, decimal umbralKmh) =>
+            e.PositionId is { } id && velocidades.TryGetValue(id, out var nudos) && (decimal)(nudos * NudosAKmh) >= umbralKmh;
+
+        // Entre dos lecturas seguidas con RPM sobre el máximo se cuenta el tiempo transcurrido, con un tope
+        // por tramo para que un hueco sin datos no se cuente como exceso. Solo tramos que empiezan dentro del día.
+        public const int MaxSegundosPorTramoRpm = 120;
+
+        private static IEnumerable<(long Instante, int Segundos)> TramosRpmExceso(IReadOnlyList<LecturaCan> rpm, int maximo, DateTime fecha)
+        {
+            long inicioDia = new DateTimeOffset(fecha.Year, fecha.Month, fecha.Day, 0, 0, 0, TimeSpan.FromHours(-5)).ToUnixTimeSeconds();
+            long finDia = inicioDia + 86400;
+
+            for (int i = 0; i + 1 < rpm.Count; i++)
+            {
+                var actual = rpm[i];
+                if (actual.Timestamp < inicioDia || actual.Timestamp >= finDia) continue;
+                if (actual.Rpm <= maximo) continue;
+
+                long dt = rpm[i + 1].Timestamp - actual.Timestamp;
+                if (dt <= 0) continue;
+
+                yield return (actual.Timestamp, (int)Math.Min(dt, MaxSegundosPorTramoRpm));
+            }
         }
 
         private static string Codigo(string? driverUniqueId) =>
@@ -154,7 +196,7 @@ namespace VelsatBackendAPI.Data.Services
         }
 
         // Suma los aumentos del contador entre lecturas durante el viaje (ignora reinicios del contador).
-        private static decimal LitrosDelViaje(TraccarViaje v, IReadOnlyList<LecturaCombustible> lecturas)
+        private static decimal LitrosDelViaje(TraccarViaje v, IReadOnlyList<LecturaCan> lecturas)
         {
             long ini = v.StartTime.ToUnixTimeSeconds();
             long fin = v.EndTime.ToUnixTimeSeconds();
@@ -166,7 +208,7 @@ namespace VelsatBackendAPI.Data.Services
                 if (cur.Timestamp <= ini) continue;
                 if (cur.Timestamp > fin) break;
 
-                decimal delta = cur.Valor - lecturas[i - 1].Valor;
+                decimal delta = cur.Combustible!.Value - lecturas[i - 1].Combustible!.Value;
                 if (delta > 0) total += delta;
             }
             return total;

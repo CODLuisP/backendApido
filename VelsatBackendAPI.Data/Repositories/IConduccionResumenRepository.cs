@@ -8,7 +8,7 @@ namespace VelsatBackendAPI.Data.Repositories
 
         Task<List<string>> GetPlacasConTelemetria(string codusuario);
 
-        Task<List<LecturaCombustible>> GetCombustible(string codusuario, IReadOnlyCollection<string> placas, long desdeUnix, long hastaUnix);
+        Task<List<LecturaCan>> GetLecturasCan(string codusuario, IReadOnlyCollection<string> placas, long desdeUnix, long hastaUnix);
 
         Task<List<ConduccionResumenControl>> GetControl(string codusuario, DateTime desde, DateTime hasta);
 

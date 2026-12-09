@@ -25,21 +25,22 @@ namespace VelsatBackendAPI.Data.Repositories
                 "SELECT deviceID FROM device WHERE accountID = @Codusuario AND telemetria = 1 ORDER BY deviceID",
                 new { Codusuario = codusuario }, transaction: _transaction)).ToList();
 
-        public async Task<List<LecturaCombustible>> GetCombustible(
+        public async Task<List<LecturaCan>> GetLecturasCan(
             string codusuario, IReadOnlyCollection<string> placas, long desdeUnix, long hastaUnix)
         {
-            if (placas.Count == 0) return new List<LecturaCombustible>();
+            if (placas.Count == 0) return new List<LecturaCan>();
 
-            // Se toma un registro antes del inicio para poder calcular el consumo del primer tramo.
+            // Se toma una hora antes del inicio para poder calcular el primer tramo del día.
             const string sql = @"SELECT deviceID AS Placa, `timestamp` AS Timestamp,
-                                        CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io83')) AS DECIMAL(20,0)) AS Valor
+                                        CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io83')) AS DECIMAL(20,0)) AS Combustible,
+                                        CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io85')) AS DECIMAL(10,0)) AS Rpm
                                  FROM eventdata
                                  WHERE accountID = @Codusuario AND deviceID IN @Placas
                                    AND `timestamp` BETWEEN @Desde AND @Hasta
-                                   AND JSON_EXTRACT(attributes, '$.io83') IS NOT NULL
+                                   AND (JSON_EXTRACT(attributes, '$.io83') IS NOT NULL OR JSON_EXTRACT(attributes, '$.io85') IS NOT NULL)
                                  ORDER BY deviceID, `timestamp`";
 
-            return (await _connection.QueryAsync<LecturaCombustible>(sql,
+            return (await _connection.QueryAsync<LecturaCan>(sql,
                 new { Codusuario = codusuario, Placas = placas, Desde = desdeUnix - 3600, Hasta = hastaUnix },
                 transaction: _transaction)).ToList();
         }
@@ -60,8 +61,8 @@ namespace VelsatBackendAPI.Data.Repositories
             if (filas.Count == 0) return;
 
             const string sql = @"INSERT INTO conduccion_resumen_diario
-                (fecha, codusuario, placa, codigo_ibutton, km, seg_conduccion, litros, frenadas, aceleraciones, giros, excesos, seg_ralenti)
-                VALUES (@Fecha, @Codusuario, @Placa, @CodigoIbutton, @Km, @SegConduccion, @Litros, @Frenadas, @Aceleraciones, @Giros, @Excesos, @SegRalenti)";
+                (fecha, codusuario, placa, codigo_ibutton, km, seg_conduccion, litros, frenadas, frenadas_alta, aceleraciones, aceleraciones_alta, giros, excesos, seg_ralenti, seg_rpm_exceso)
+                VALUES (@Fecha, @Codusuario, @Placa, @CodigoIbutton, @Km, @SegConduccion, @Litros, @Frenadas, @FrenadasAlta, @Aceleraciones, @AceleracionesAlta, @Giros, @Excesos, @SegRalenti, @SegRpmExceso)";
 
             await _connection.ExecuteAsync(sql, filas, transaction: _transaction);
         }
@@ -69,21 +70,22 @@ namespace VelsatBackendAPI.Data.Repositories
         public Task<ConduccionConfig?> GetConfig(string codusuario) =>
             _connection.QuerySingleOrDefaultAsync<ConduccionConfig?>(
                 @"SELECT pts_frenada AS PtsFrenada, pts_aceleracion AS PtsAceleracion, pts_giro AS PtsGiro,
-                         pts_exceso AS PtsExceso, km_minimo AS KmMinimo
+                         pts_exceso AS PtsExceso, vel_alta_kmh AS VelAltaKmh, rpm_max AS RpmMax, km_minimo AS KmMinimo
                   FROM conduccion_config WHERE codusuario = @Codusuario",
                 new { Codusuario = codusuario }, transaction: _transaction);
 
         public async Task GuardarConfig(string codusuario, ConduccionConfig config)
         {
-            const string sql = @"INSERT INTO conduccion_config (codusuario, pts_frenada, pts_aceleracion, pts_giro, pts_exceso, km_minimo)
-                                 VALUES (@Codusuario, @PtsFrenada, @PtsAceleracion, @PtsGiro, @PtsExceso, @KmMinimo)
+            const string sql = @"INSERT INTO conduccion_config (codusuario, pts_frenada, pts_aceleracion, pts_giro, pts_exceso, vel_alta_kmh, rpm_max, km_minimo)
+                                 VALUES (@Codusuario, @PtsFrenada, @PtsAceleracion, @PtsGiro, @PtsExceso, @VelAltaKmh, @RpmMax, @KmMinimo)
                                  ON DUPLICATE KEY UPDATE pts_frenada = VALUES(pts_frenada), pts_aceleracion = VALUES(pts_aceleracion),
-                                     pts_giro = VALUES(pts_giro), pts_exceso = VALUES(pts_exceso), km_minimo = VALUES(km_minimo)";
+                                     pts_giro = VALUES(pts_giro), pts_exceso = VALUES(pts_exceso),
+                                     vel_alta_kmh = VALUES(vel_alta_kmh), rpm_max = VALUES(rpm_max), km_minimo = VALUES(km_minimo)";
 
             await _connection.ExecuteAsync(sql, new
             {
                 Codusuario = codusuario,
-                config.PtsFrenada, config.PtsAceleracion, config.PtsGiro, config.PtsExceso, config.KmMinimo
+                config.PtsFrenada, config.PtsAceleracion, config.PtsGiro, config.PtsExceso, config.VelAltaKmh, config.RpmMax, config.KmMinimo
             }, transaction: _transaction);
         }
 

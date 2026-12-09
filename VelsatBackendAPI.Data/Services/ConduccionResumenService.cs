@@ -151,7 +151,8 @@ namespace VelsatBackendAPI.Data.Services
             }
 
             List<string> placas;
-            List<LecturaCombustible> combustible;
+            List<LecturaCan> lecturas;
+            ConduccionConfig config;
 
             // Día de Lima: de 05:00:00Z a 04:59:59Z del día siguiente.
             var desde = new DateTimeOffset(fecha.Year, fecha.Month, fecha.Day, 0, 0, 0, OffsetPeru);
@@ -161,9 +162,10 @@ namespace VelsatBackendAPI.Data.Services
             {
                 var repo = scope.ServiceProvider.GetRequiredService<IReadOnlyUnitOfWork>().ConduccionResumenRepository;
                 placas = await repo.GetPlacasConTelemetria(codusuario);
-                combustible = placas.Count == 0
-                    ? new List<LecturaCombustible>()
-                    : await repo.GetCombustible(codusuario, placas, desde.ToUnixTimeSeconds(), hasta.ToUnixTimeSeconds());
+                config = await repo.GetConfig(codusuario) ?? new ConduccionConfig();
+                lecturas = placas.Count == 0
+                    ? new List<LecturaCan>()
+                    : await repo.GetLecturasCan(codusuario, placas, desde.ToUnixTimeSeconds(), hasta.ToUnixTimeSeconds());
             }
 
             if (placas.Count == 0) return new List<ConduccionResumenFila>();
@@ -187,7 +189,16 @@ namespace VelsatBackendAPI.Data.Services
             var viajes = (await _traccar.GetViajesAsync(ids, desde, hasta, ct)).ToLookup(v => v.DeviceId);
             var paradas = (await _traccar.GetParadasAsync(ids, desde, hasta, ct)).ToLookup(p => p.DeviceId);
             var eventos = (await _traccar.GetEventosAsync(ids, desde, hasta, ct)).ToLookup(e => e.DeviceId);
-            var combustiblePorPlaca = combustible.ToLookup(c => Normalizar(c.Placa));
+            var lecturasPorPlaca = lecturas.ToLookup(c => Normalizar(c.Placa));
+
+            // Velocidad de cada frenada/aceleración brusca: sale de la posición del evento en Traccar.
+            var idsPosicion = eventos.SelectMany(g => g)
+                .Where(e => e.Type == "alarm" && e.Attributes?.Alarm is "hardBraking" or "hardAcceleration" && e.PositionId != null)
+                .Select(e => e.PositionId!.Value)
+                .ToList();
+
+            var velocidades = (await _traccar.GetPosicionesAsync(idsPosicion, ct))
+                .GroupBy(p => p.Id).ToDictionary(g => g.Key, g => g.First().Speed);
 
             var filas = new List<ConduccionResumenFila>();
             foreach (var (placa, eq) in porPlaca)
@@ -197,7 +208,8 @@ namespace VelsatBackendAPI.Data.Services
                     resumen.TryGetValue(eq.Id, out var r) ? r.Distance : null,
                     viajes[eq.Id].ToList(), paradas[eq.Id].ToList(), eventos[eq.Id].ToList(),
                     eq.Attributes?.SpeedLimit,
-                    combustiblePorPlaca[Normalizar(placa)].OrderBy(c => c.Timestamp).ToList()));
+                    lecturasPorPlaca[Normalizar(placa)].OrderBy(c => c.Timestamp).ToList(),
+                    velocidades, config));
             }
 
             return filas;

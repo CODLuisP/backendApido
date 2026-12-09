@@ -25,10 +25,18 @@ namespace VelsatBackendAPI.Model.Telemetria
         // km por galón. null si no hay datos de combustible.
         public decimal? ConsumoMedioKmGal { get; set; }
 
+        // Los totales incluyen los de alta velocidad: frenadas = frenadasBaja + frenadasAlta.
         public int Frenadas { get; set; }
+        public int FrenadasBaja { get; set; }
+        public int FrenadasAlta { get; set; }
         public int Aceleraciones { get; set; }
+        public int AceleracionesBaja { get; set; }
+        public int AceleracionesAlta { get; set; }
         public int Giros { get; set; }
         public int Excesos { get; set; }
+
+        // Segundos con las RPM por encima del máximo configurado.
+        public int RpmExcesoSeg { get; set; }
 
         // Segundos de ralentí. Poco fiable mientras la ignición no esté conectada en los equipos.
         public int RalentiSeg { get; set; }
@@ -97,10 +105,13 @@ namespace VelsatBackendAPI.Model.Telemetria
         public decimal Litros { get; set; }
         public int SegConduccion { get; set; }
         public int Frenadas { get; set; }
+        public int FrenadasAlta { get; set; }
         public int Aceleraciones { get; set; }
+        public int AceleracionesAlta { get; set; }
         public int Giros { get; set; }
         public int Excesos { get; set; }
         public int SegRalenti { get; set; }
+        public int SegRpmExceso { get; set; }
         public DateTime? Actualizado { get; set; }
     }
 
@@ -120,6 +131,12 @@ namespace VelsatBackendAPI.Model.Telemetria
         public decimal PtsAceleracion { get; set; } = 0.50m;
         public decimal PtsGiro { get; set; } = 0.75m;
         public decimal PtsExceso { get; set; } = 1.00m;
+
+        // Desde esta velocidad (km/h) una frenada o aceleración brusca cuenta como "a alta velocidad".
+        public decimal VelAltaKmh { get; set; } = 50;
+
+        // Por encima de estas RPM se acumula tiempo de "exceso de revoluciones".
+        public int RpmMax { get; set; } = 2500;
 
         // Con menos km que esto en el período no se calcula puntaje.
         public decimal KmMinimo { get; set; } = 10;

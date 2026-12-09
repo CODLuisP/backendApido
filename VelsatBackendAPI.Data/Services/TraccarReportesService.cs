@@ -23,6 +23,9 @@ namespace VelsatBackendAPI.Data.Services
         Task<List<TraccarParada>> GetParadasAsync(IReadOnlyCollection<int> equipos, DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct = default);
 
         Task<List<TraccarEvento>> GetEventosAsync(IReadOnlyCollection<int> equipos, DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct = default);
+
+        // Posiciones por id (de ahí se toma la velocidad de cada evento).
+        Task<List<TraccarPosicion>> GetPosicionesAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default);
     }
 
     // Lectura de equipos y reportes de Traccar con Basic Auth (sección "Traccar" de appsettings).
@@ -32,6 +35,7 @@ namespace VelsatBackendAPI.Data.Services
     {
         // Equipos por llamada, para no armar URLs enormes ni cargar demasiado a Traccar de una vez.
         public const int EquiposPorLlamada = 20;
+        public const int PosicionesPorLlamada = 100;
 
         private static readonly JsonSerializerOptions Json = new() { PropertyNameCaseInsensitive = true };
 
@@ -58,6 +62,19 @@ namespace VelsatBackendAPI.Data.Services
 
         public Task<List<TraccarEvento>> GetEventosAsync(IReadOnlyCollection<int> equipos, DateTimeOffset desde, DateTimeOffset hasta, CancellationToken ct = default) =>
             GetReporteAsync<TraccarEvento>("events", equipos, desde, hasta, "&type=alarm&type=deviceOverspeed", ct);
+
+        public async Task<List<TraccarPosicion>> GetPosicionesAsync(IReadOnlyCollection<long> ids, CancellationToken ct = default)
+        {
+            var resultado = new List<TraccarPosicion>();
+
+            foreach (var lote in ids.Distinct().Chunk(PosicionesPorLlamada))
+            {
+                string parametros = string.Join("&", lote.Select(id => $"id={id}"));
+                resultado.AddRange(await GetListaAsync<TraccarPosicion>($"api/positions?{parametros}", ct));
+            }
+
+            return resultado;
+        }
 
         private async Task<List<T>> GetReporteAsync<T>(
             string reporte, IReadOnlyCollection<int> equipos, DateTimeOffset desde, DateTimeOffset hasta,

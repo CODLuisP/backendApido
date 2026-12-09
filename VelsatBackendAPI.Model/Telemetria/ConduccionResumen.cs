@@ -11,10 +11,13 @@ namespace VelsatBackendAPI.Model.Telemetria
         public int SegConduccion { get; set; }
         public decimal? Litros { get; set; }          // null = sin dato de combustible del CAN
         public int Frenadas { get; set; }
+        public int FrenadasAlta { get; set; }         // las que ocurrieron a alta velocidad (ya están dentro de Frenadas)
         public int Aceleraciones { get; set; }
+        public int AceleracionesAlta { get; set; }    // idem
         public int Giros { get; set; }
         public int Excesos { get; set; }
         public int SegRalenti { get; set; }
+        public int SegRpmExceso { get; set; }
     }
 
     // Estado de un día en conduccion_resumen_control: P = parcial, C = cerrado, E = error.
@@ -25,11 +28,12 @@ namespace VelsatBackendAPI.Model.Telemetria
         public int Intentos { get; set; }
     }
 
-    // Lectura del contador de combustible del CAN (io83) en eventdata.
-    public class LecturaCombustible
+    // Lectura del CAN en eventdata: contador de combustible (io83, litros x 10) y RPM (io85).
+    public class LecturaCan
     {
         public string Placa { get; set; } = "";
         public long Timestamp { get; set; }
-        public decimal Valor { get; set; }            // litros x 10
+        public decimal? Combustible { get; set; }
+        public decimal? Rpm { get; set; }
     }
 }
