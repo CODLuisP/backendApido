@@ -74,7 +74,11 @@ namespace VelsatBackendAPI.Data.Services
                     }
 
                     ini = desde.Value;
-                    fin = hasta.Value.TimeOfDay == TimeSpan.Zero ? FinDeDia(hasta.Value.Date) : hasta.Value;
+                    // Sin hora (o 00:00) el rango llega al fin de ese día. Con hora y minutos (ej. 18:00) incluye
+                    // todo ese minuto, como el selector de Frotcom: 18:00 llega hasta 18:00:59.
+                    fin = hasta.Value.TimeOfDay == TimeSpan.Zero
+                        ? FinDeDia(hasta.Value.Date)
+                        : hasta.Value.Second == 0 && hasta.Value.Millisecond == 0 ? hasta.Value.AddSeconds(59) : hasta.Value;
 
                     if (fin < ini)
                     {

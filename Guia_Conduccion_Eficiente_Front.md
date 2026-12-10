@@ -47,7 +47,7 @@ Valores de `periodo`, tal como en el filtro de Frotcom:
 
 Reglas:
 - Todas las fechas son **hora de Perú**, con hora y minutos, igual que el rango personalizado de Frotcom. Ejemplo: `desde=2026-12-08T02:00&hasta=2026-12-10T23:59` es del 8 a las 02:00 al 10 a las 23:59, continuo.
-- Sin hora, `desde` toma 00:00 y `hasta` toma 23:59:59. Un `hasta` con hora 00:00 también se toma como fin de ese día.
+- Sin hora, `desde` toma 00:00 y `hasta` toma 23:59:59. Un `hasta` con hora 00:00 también se toma como fin de ese día. Un `hasta` con hora y minutos (por ejemplo `18:00`) incluye todo ese minuto, hasta `18:00:59`.
 - Máximo **31 días** por consulta. Si se pasa, responde 400.
 - La respuesta repite el rango resuelto en `periodo`, útil para mostrar "del 08/12 al 08/12". Sus fechas vienen **sin zona horaria** (ya son hora de Perú; no las convierta).
 
