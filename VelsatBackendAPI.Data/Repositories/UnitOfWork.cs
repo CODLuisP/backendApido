@@ -43,7 +43,7 @@ namespace VelsatBackendAPI.Data.Repositories
         private readonly Lazy<IConfiguracionRepository> _configuracionRepository;
         private readonly Lazy<IServiciosRutasRepository> _serviciosRutasRepository;
         private readonly Lazy<IConductorTelemetriaRepository> _conductorTelemetriaRepository;
-        private readonly Lazy<IConduccionResumenRepository> _conduccionResumenRepository;
+        private readonly Lazy<IConduccionEficienteRepository> _conduccionEficienteRepository;
 
         private bool _disposed = false;
         private bool _committed = false;
@@ -121,8 +121,8 @@ namespace VelsatBackendAPI.Data.Repositories
             _conductorTelemetriaRepository = new Lazy<IConductorTelemetriaRepository>(() =>
                 new ConductorTelemetriaRepository(DefaultConnection, _defaultTransaction));
 
-            _conduccionResumenRepository = new Lazy<IConduccionResumenRepository>(() =>
-                new ConduccionResumenRepository(DefaultConnection, _defaultTransaction));
+            _conduccionEficienteRepository = new Lazy<IConduccionEficienteRepository>(() =>
+                new ConduccionEficienteRepository(DefaultConnection, SecondConnection, _defaultTransaction, _secondTransaction));
         }
 
         // ✅ Conexión principal con inicialización thread-safe y retry logic
@@ -486,12 +486,12 @@ namespace VelsatBackendAPI.Data.Repositories
             }
         }
 
-        public IConduccionResumenRepository ConduccionResumenRepository
+        public IConduccionEficienteRepository ConduccionEficienteRepository
         {
             get
             {
                 ValidateNotDisposedOrCommitted();
-                return _conduccionResumenRepository.Value;
+                return _conduccionEficienteRepository.Value;
             }
         }
 
@@ -693,7 +693,7 @@ namespace VelsatBackendAPI.Data.Repositories
             TryDisposeRepository(_configuracionRepository);
             TryDisposeRepository(_serviciosRutasRepository);
             TryDisposeRepository(_conductorTelemetriaRepository);
-            TryDisposeRepository(_conduccionResumenRepository);
+            TryDisposeRepository(_conduccionEficienteRepository);
         }
 
         private void TryDisposeRepository<T>(Lazy<T> lazyRepo)

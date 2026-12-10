@@ -81,8 +81,7 @@ builder.Services.AddHttpClient<IWhatsAppService, WhatsAppService>();
 builder.Services.AddHttpClient<ICorreoService, CorreoService>();
 builder.Services.AddHttpClient<ITraccarService, TraccarService>();
 builder.Services.AddHttpClient<ITraccarReportesService, TraccarReportesService>(c => c.Timeout = TimeSpan.FromMinutes(3));
-builder.Services.AddSingleton<IConduccionResumenService, ConduccionResumenService>();
-builder.Services.AddHostedService<VelsatBackendAPI.Services.ConduccionResumenHostedService>();
+builder.Services.AddScoped<IConduccionEficienteService, ConduccionEficienteService>();
 
 // ✅ CORS configurado correctamente
 builder.Services.AddCors(options =>

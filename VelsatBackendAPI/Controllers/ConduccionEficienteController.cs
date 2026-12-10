@@ -5,82 +5,52 @@ using VelsatBackendAPI.Model.Telemetria;
 
 namespace VelsatBackendAPI.Controllers
 {
-    // Pantalla "Conducción eficiente": vistas por vehículos y por conductores, leídas del resumen diario.
+    // Pantalla "Conducción eficiente": vistas por vehículos y por conductores, calculadas en el momento
+    // (eventos de Traccar + eventdata / tablas depuradas), y configuración del puntaje por cuenta.
     [Route("api/[controller]")]
     [ApiController]
     public class ConduccionEficienteController : ControllerBase
     {
         private readonly IReadOnlyUnitOfWork _readOnlyUow;
-        private readonly IConduccionResumenService _resumenService;
         private readonly IUnitOfWork _uow;
+        private readonly IConduccionEficienteService _servicio;
 
-        public ConduccionEficienteController(
-            IReadOnlyUnitOfWork readOnlyUow, IConduccionResumenService resumenService, IUnitOfWork uow)
+        public ConduccionEficienteController(IReadOnlyUnitOfWork readOnlyUow, IUnitOfWork uow, IConduccionEficienteService servicio)
         {
             _readOnlyUow = readOnlyUow;
-            _resumenService = resumenService;
             _uow = uow;
-        }
-
-        // POST api/conduccioneficiente/recalcular?codusuario=movilbus&fecha=2026-12-08
-        // Uso interno (pruebas y correcciones): vuelve a leer Traccar y rehace el resumen de ese día.
-        // El día queda cerrado si ya terminó y parcial si es hoy. Solo admite los últimos 7 días.
-        [HttpPost("recalcular")]
-        public async Task<IActionResult> Recalcular([FromQuery] string codusuario, [FromQuery] string fecha, CancellationToken ct)
-        {
-            if (string.IsNullOrWhiteSpace(codusuario))
-            {
-                return BadRequest(new { mensaje = "El parámetro codusuario es requerido." });
-            }
-
-            if (!DateTime.TryParseExact(fecha, "yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.None, out var dia))
-            {
-                return BadRequest(new { mensaje = "La fecha debe tener el formato yyyy-MM-dd." });
-            }
-
-            DateTime hoy = PeriodosConduccion.AhoraPeru().Date;
-            if (dia > hoy || (hoy - dia).TotalDays >= PeriodosConduccion.DiasDeRetrasoDepuracion)
-            {
-                return BadRequest(new { mensaje = "Solo se pueden recalcular los últimos 7 días, hasta hoy." });
-            }
-
-            var r = await _resumenService.ProcesarDiaAsync(codusuario, dia, cerrar: dia < hoy, ct);
-
-            return r.Exito
-                ? Ok(new { codusuario, fecha = dia.ToString("yyyy-MM-dd"), filas = r.Filas })
-                : StatusCode(502, new { mensaje = r.Error });
+            _servicio = servicio;
         }
 
         // GET api/conduccioneficiente/vehiculos?codusuario=movilbus
         // GET api/conduccioneficiente/vehiculos?codusuario=movilbus&periodo=ultimos_7_dias
-        // GET api/conduccioneficiente/vehiculos?codusuario=movilbus&periodo=personalizado&desde=2026-12-01&hasta=2026-12-03
+        // GET api/conduccioneficiente/vehiculos?codusuario=movilbus&periodo=personalizado&desde=2026-12-08T02:00&hasta=2026-12-10T23:59
         //
         // "Clasificar por: Vehículos". periodo (por defecto "hoy"): hoy, ayer, esta_semana, ultima_semana,
-        // ultimos_7_dias, ultimos_30_dias, este_mes, ultimo_mes, personalizado. Las fechas son hora de Perú.
+        // ultimos_7_dias, ultimos_30_dias, este_mes, ultimo_mes, personalizado. Fechas en hora de Perú.
+        // placas (opcional): lista separada por comas para ver solo esas unidades.
         [HttpGet("vehiculos")]
         public async Task<IActionResult> GetVehiculos(
             [FromQuery] string codusuario, [FromQuery] string? periodo,
-            [FromQuery] string? desde, [FromQuery] string? hasta)
+            [FromQuery] string? desde, [FromQuery] string? hasta,
+            [FromQuery] string? placas, CancellationToken ct)
         {
             var (cuenta, rango, error) = Validar(codusuario, periodo, desde, hasta);
             if (error != null) return error;
 
             try
             {
-                var repo = _readOnlyUow.ConduccionEficienteRepository;
-                var config = await GetConfigCuenta(cuenta!);
-
-                var placas = await repo.GetPlacas(cuenta!);
-                var acumulados = await repo.GetAcumulado(cuenta!, rango!.Desde, rango.Hasta);
-                var registrados = await GetRegistrados(cuenta!, acumulados);
+                var calculo = await _servicio.CalcularAsync(cuenta!, rango!, Lista(placas), ct);
 
                 return Ok(new ConduccionVehiculosResponse
                 {
-                    Periodo = rango,
-                    UltimaActualizacion = ConduccionConsulta.UltimaActualizacion(acumulados),
-                    Vehiculos = ConduccionConsulta.PorVehiculo(placas, acumulados, registrados, config)
+                    Periodo = rango!,
+                    Vehiculos = ConduccionConsulta.PorVehiculo(calculo.Placas, calculo.Acumulados, calculo.Registrados, calculo.Config)
                 });
+            }
+            catch (TraccarReporteException ex)
+            {
+                return StatusCode(502, new { mensaje = "No se pudieron obtener los eventos de Traccar.", error = ex.Message });
             }
             catch (Exception ex)
             {
@@ -90,29 +60,36 @@ namespace VelsatBackendAPI.Controllers
 
         // GET api/conduccioneficiente/conductores?codusuario=movilbus&periodo=ayer
         //
-        // "Clasificar por: Conductores". Mismos parámetros que /vehiculos. Incluye una fila
-        // "Ningún conductor" (sinConductor = true) con la actividad sin iButton.
+        // "Clasificar por: Conductores". Mismos parámetros que /vehiculos, más conductores (opcional):
+        // códigos iButton separados por comas para ver solo esos conductores ("ninguno" = fila sin conductor).
+        // Incluye una fila "Ningún conductor" (sinConductor = true) con la actividad sin iButton.
         [HttpGet("conductores")]
         public async Task<IActionResult> GetConductores(
             [FromQuery] string codusuario, [FromQuery] string? periodo,
-            [FromQuery] string? desde, [FromQuery] string? hasta)
+            [FromQuery] string? desde, [FromQuery] string? hasta,
+            [FromQuery] string? placas, [FromQuery] string? conductores, CancellationToken ct)
         {
             var (cuenta, rango, error) = Validar(codusuario, periodo, desde, hasta);
             if (error != null) return error;
 
             try
             {
-                var config = await GetConfigCuenta(cuenta!);
+                var calculo = await _servicio.CalcularAsync(cuenta!, rango!, Lista(placas), ct);
+                var lista = ConduccionConsulta.PorConductor(calculo.Acumulados, calculo.Registrados, calculo.Config);
 
-                var acumulados = await _readOnlyUow.ConduccionEficienteRepository.GetAcumulado(cuenta!, rango!.Desde, rango.Hasta);
-                var registrados = await GetRegistrados(cuenta!, acumulados);
-
-                return Ok(new ConduccionConductoresResponse
+                var filtro = Lista(conductores);
+                if (filtro != null)
                 {
-                    Periodo = rango,
-                    UltimaActualizacion = ConduccionConsulta.UltimaActualizacion(acumulados),
-                    Conductores = ConduccionConsulta.PorConductor(acumulados, registrados, config)
-                });
+                    var codigos = new HashSet<string>(filtro.Select(c => c.Equals("ninguno", StringComparison.OrdinalIgnoreCase) ? "" : c),
+                        StringComparer.OrdinalIgnoreCase);
+                    lista = lista.Where(c => codigos.Contains(c.CodigoIbutton)).ToList();
+                }
+
+                return Ok(new ConduccionConductoresResponse { Periodo = rango!, Conductores = lista });
+            }
+            catch (TraccarReporteException ex)
+            {
+                return StatusCode(502, new { mensaje = "No se pudieron obtener los eventos de Traccar.", error = ex.Message });
             }
             catch (Exception ex)
             {
@@ -121,7 +98,7 @@ namespace VelsatBackendAPI.Controllers
         }
 
         // GET api/conduccioneficiente/configuracion?codusuario=movilbus
-        // Puntos que descuenta cada evento por cada 100 km (se parte de 10) y km mínimos para puntuar.
+        // Puntos que descuenta cada evento por cada 100 km (se parte de 10), umbrales y km mínimos.
         // Si la cuenta nunca la configuró, devuelve los valores por defecto.
         [HttpGet("configuracion")]
         public async Task<IActionResult> GetConfiguracion([FromQuery] string codusuario)
@@ -133,7 +110,7 @@ namespace VelsatBackendAPI.Controllers
 
             try
             {
-                return Ok(await GetConfigCuenta(codusuario.Trim()));
+                return Ok(await _readOnlyUow.ConduccionEficienteRepository.GetConfig(codusuario.Trim()) ?? new ConduccionConfig());
             }
             catch (Exception ex)
             {
@@ -143,8 +120,7 @@ namespace VelsatBackendAPI.Controllers
 
         // PUT api/conduccioneficiente/configuracion?codusuario=movilbus
         // Body: { "ptsFrenada": 1, "ptsAceleracion": 0.5, "ptsGiro": 0.75, "ptsExceso": 1, "velAltaKmh": 50, "rpmMax": 2500, "kmMinimo": 10 }
-        // Reemplaza toda la configuración. El cambio se aplica también a los días pasados, porque los
-        // puntos se calculan al consultar.
+        // Reemplaza toda la configuración. Se aplica a cualquier consulta posterior, de cualquier fecha.
         [HttpPut("configuracion")]
         public async Task<IActionResult> PutConfiguracion([FromQuery] string codusuario, [FromBody] ConduccionConfig config)
         {
@@ -181,8 +157,7 @@ namespace VelsatBackendAPI.Controllers
 
             try
             {
-                var cuenta = codusuario.Trim();
-                await _uow.ConduccionResumenRepository.GuardarConfig(cuenta, config);
+                await _uow.ConduccionEficienteRepository.GuardarConfig(codusuario.Trim(), config);
                 _uow.SaveChanges();
 
                 return Ok(config);
@@ -193,14 +168,10 @@ namespace VelsatBackendAPI.Controllers
             }
         }
 
-        private async Task<ConduccionConfig> GetConfigCuenta(string codusuario) =>
-            await _readOnlyUow.ConduccionResumenRepository.GetConfig(codusuario) ?? new ConduccionConfig();
-
-        private async Task<Dictionary<string, ConductorRegistrado>> GetRegistrados(string codusuario, IEnumerable<ConduccionAcumulado> acumulados)
+        private static List<string>? Lista(string? texto)
         {
-            var codigos = acumulados.Select(a => a.CodigoIbutton).Where(c => c != "").Distinct().ToList();
-            var lista = await _readOnlyUow.ConduccionEficienteRepository.GetConductores(codusuario, codigos);
-            return lista.ToDictionary(c => c.CodigoIbutton, StringComparer.OrdinalIgnoreCase);
+            var lista = (texto ?? "").Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).ToList();
+            return lista.Count == 0 ? null : lista;
         }
 
         // Valida cuenta y período; devuelve la respuesta de error lista o el rango resuelto.
@@ -218,7 +189,7 @@ namespace VelsatBackendAPI.Controllers
             {
                 if (!PeriodosConduccion.TryParseFecha(desde, out var d))
                 {
-                    return (null, null, BadRequest(new { mensaje = "El parámetro desde no es una fecha válida (ej. 2026-12-01)." }));
+                    return (null, null, BadRequest(new { mensaje = "El parámetro desde no es una fecha válida (ej. 2026-12-08T02:00)." }));
                 }
                 desdeFecha = d;
             }
@@ -227,7 +198,7 @@ namespace VelsatBackendAPI.Controllers
             {
                 if (!PeriodosConduccion.TryParseFecha(hasta, out var h))
                 {
-                    return (null, null, BadRequest(new { mensaje = "El parámetro hasta no es una fecha válida (ej. 2026-12-03)." }));
+                    return (null, null, BadRequest(new { mensaje = "El parámetro hasta no es una fecha válida (ej. 2026-12-10T23:59)." }));
                 }
                 hastaFecha = h;
             }
@@ -239,7 +210,7 @@ namespace VelsatBackendAPI.Controllers
                 return (null, null, BadRequest(new { mensaje = error }));
             }
 
-            if ((rango.Hasta.Date - rango.Desde.Date).TotalDays + 1 > PeriodosConduccion.MaxDiasConsulta)
+            if ((rango.Hasta - rango.Desde).TotalDays > PeriodosConduccion.MaxDiasConsulta)
             {
                 return (null, null, BadRequest(new { mensaje = $"El rango no puede superar {PeriodosConduccion.MaxDiasConsulta} días." }));
             }

@@ -1,53 +1,80 @@
 using Dapper;
 using System.Data;
+using System.Text.RegularExpressions;
+using VelsatBackendAPI.Model;
 using VelsatBackendAPI.Model.Telemetria;
 
 namespace VelsatBackendAPI.Data.Repositories
 {
-    // Solo lectura, DefaultConnection (esquema gts): device, conduccion_resumen_diario y conductor_telemetria.
+    // DefaultConnection (esquema gts): device, eventdata, historicos, conductor_telemetria y conduccion_config.
+    // SecondConnection: las tablas depuradas que lista historicos (mismas columnas que eventdata).
     public class ConduccionEficienteRepository : IConduccionEficienteRepository
     {
-        private readonly IDbConnection _connection;
-        private readonly IDbTransaction? _transaction;
+        private static readonly Regex NombreTabla = new("^[A-Za-z0-9_.]+$", RegexOptions.Compiled);
 
-        public ConduccionEficienteRepository(IDbConnection connection, IDbTransaction? transaction)
+        // Odómetro (io87), combustible (io83) y RPM (io85) se leen siempre de attributes: las columnas io* no se llenan.
+        private const string Columnas = @"deviceID AS Placa, `timestamp` AS Timestamp, speedKPH AS SpeedKph, ignition AS Ignicion,
+            CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io87')) AS UNSIGNED) AS Odometro,
+            CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io83')) AS UNSIGNED) AS Combustible,
+            CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io85')) AS UNSIGNED) AS Rpm,
+            JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.driverUniqueId')) AS Conductor";
+
+        private readonly IDbConnection _defaultConnection;
+        private readonly IDbConnection _secondConnection;
+        private readonly IDbTransaction? _defaultTransaction;
+        private readonly IDbTransaction? _secondTransaction;
+
+        public ConduccionEficienteRepository(
+            IDbConnection defaultConnection, IDbConnection secondConnection,
+            IDbTransaction? defaultTransaction, IDbTransaction? secondTransaction)
         {
-            _connection = connection;
-            _transaction = transaction;
+            _defaultConnection = defaultConnection;
+            _secondConnection = secondConnection;
+            _defaultTransaction = defaultTransaction;
+            _secondTransaction = secondTransaction;
         }
 
         public async Task<List<string>> GetPlacas(string codusuario) =>
-            (await _connection.QueryAsync<string>(
+            (await _defaultConnection.QueryAsync<string>(
                 "SELECT deviceID FROM device WHERE accountID = @Codusuario AND telemetria = 1 ORDER BY deviceID",
-                new { Codusuario = codusuario }, transaction: _transaction)).ToList();
+                new { Codusuario = codusuario }, transaction: _defaultTransaction)).ToList();
 
-        public async Task<List<ConduccionAcumulado>> GetAcumulado(string codusuario, DateTime desde, DateTime hasta)
+        public async Task<List<RegistroConduccion>> GetRegistros(
+            string codusuario, IReadOnlyCollection<string> placas, long desdeUnix, long hastaUnix)
         {
-            // Solo vehículos que hoy tienen telemetría. Los litros pueden ser NULL (sin dato del CAN):
-            // por eso se suman aparte los km de esos días, para que el consumo no se diluya.
-            const string sql = @"SELECT r.placa AS Placa, r.codigo_ibutton AS CodigoIbutton,
-                                        SUM(r.km) AS Km,
-                                        SUM(CASE WHEN r.litros IS NOT NULL THEN r.km ELSE 0 END) AS KmConLitros,
-                                        COALESCE(SUM(r.litros), 0) AS Litros,
-                                        CAST(SUM(r.seg_conduccion) AS SIGNED) AS SegConduccion,
-                                        CAST(SUM(r.frenadas) AS SIGNED) AS Frenadas,
-                                        CAST(SUM(r.frenadas_alta) AS SIGNED) AS FrenadasAlta,
-                                        CAST(SUM(r.aceleraciones) AS SIGNED) AS Aceleraciones,
-                                        CAST(SUM(r.aceleraciones_alta) AS SIGNED) AS AceleracionesAlta,
-                                        CAST(SUM(r.giros) AS SIGNED) AS Giros,
-                                        CAST(SUM(r.excesos) AS SIGNED) AS Excesos,
-                                        CAST(SUM(r.seg_ralenti) AS SIGNED) AS SegRalenti,
-                                        CAST(SUM(r.seg_rpm_exceso) AS SIGNED) AS SegRpmExceso,
-                                        MAX(r.updated_at) AS Actualizado
-                                 FROM conduccion_resumen_diario r
-                                 WHERE r.codusuario = @Codusuario
-                                   AND r.fecha BETWEEN @Desde AND @Hasta
-                                   AND r.placa IN (SELECT deviceID FROM device WHERE accountID = @Codusuario AND telemetria = 1)
-                                 GROUP BY r.placa, r.codigo_ibutton";
+            if (placas.Count == 0) return new List<RegistroConduccion>();
 
-            return (await _connection.QueryAsync<ConduccionAcumulado>(sql,
-                new { Codusuario = codusuario, Desde = desde.Date, Hasta = hasta.Date },
-                transaction: _transaction)).ToList();
+            var parametros = new { Codusuario = codusuario, Placas = placas, Desde = desdeUnix, Hasta = hastaUnix };
+            string Sql(string tabla) => $@"SELECT {Columnas} FROM {tabla}
+                                           WHERE accountID = @Codusuario AND deviceID IN @Placas
+                                             AND `timestamp` BETWEEN @Desde AND @Hasta";
+
+            // Siempre eventdata (la depuración puede atrasarse) y además las tablas depuradas que se cruzan
+            // con el rango. Un registro que esté en ambos lados se cuenta una sola vez.
+            var registros = (await _defaultConnection.QueryAsync<RegistroConduccion>(
+                Sql("eventdata"), parametros, transaction: _defaultTransaction)).ToList();
+
+            var tablas = (await _defaultConnection.QueryAsync<Historicos>(
+                "SELECT tabla FROM historicos WHERE timeini <= @Hasta AND timefin >= @Desde",
+                new { Desde = desdeUnix, Hasta = hastaUnix }, transaction: _defaultTransaction)).ToList();
+
+            foreach (var tabla in tablas)
+            {
+                // El nombre sale de la base de datos, pero se valida porque va dentro del SQL.
+                if (!NombreTabla.IsMatch(tabla.Tabla))
+                {
+                    throw new InvalidOperationException($"Nombre de tabla histórica no válido: {tabla.Tabla}");
+                }
+
+                registros.AddRange(await _secondConnection.QueryAsync<RegistroConduccion>(
+                    Sql(tabla.Tabla), parametros, transaction: _secondTransaction));
+            }
+
+            return registros
+                .GroupBy(r => (r.Placa, r.Timestamp))
+                .Select(g => g.First())
+                .OrderBy(r => r.Placa).ThenBy(r => r.Timestamp)
+                .ToList();
         }
 
         public async Task<List<ConductorRegistrado>> GetConductores(string codusuario, IReadOnlyCollection<string> codigos)
@@ -58,8 +85,31 @@ namespace VelsatBackendAPI.Data.Repositories
                                  FROM conductor_telemetria
                                  WHERE codusuario = @Codusuario AND codigo_ibutton IN @Codigos";
 
-            return (await _connection.QueryAsync<ConductorRegistrado>(sql,
-                new { Codusuario = codusuario, Codigos = codigos }, transaction: _transaction)).ToList();
+            return (await _defaultConnection.QueryAsync<ConductorRegistrado>(sql,
+                new { Codusuario = codusuario, Codigos = codigos }, transaction: _defaultTransaction)).ToList();
+        }
+
+        public Task<ConduccionConfig?> GetConfig(string codusuario) =>
+            _defaultConnection.QuerySingleOrDefaultAsync<ConduccionConfig?>(
+                @"SELECT pts_frenada AS PtsFrenada, pts_aceleracion AS PtsAceleracion, pts_giro AS PtsGiro,
+                         pts_exceso AS PtsExceso, vel_alta_kmh AS VelAltaKmh, rpm_max AS RpmMax, km_minimo AS KmMinimo
+                  FROM conduccion_config WHERE codusuario = @Codusuario",
+                new { Codusuario = codusuario }, transaction: _defaultTransaction);
+
+        public async Task GuardarConfig(string codusuario, ConduccionConfig config)
+        {
+            const string sql = @"INSERT INTO conduccion_config (codusuario, pts_frenada, pts_aceleracion, pts_giro, pts_exceso, vel_alta_kmh, rpm_max, km_minimo)
+                                 VALUES (@Codusuario, @PtsFrenada, @PtsAceleracion, @PtsGiro, @PtsExceso, @VelAltaKmh, @RpmMax, @KmMinimo)
+                                 ON DUPLICATE KEY UPDATE pts_frenada = VALUES(pts_frenada), pts_aceleracion = VALUES(pts_aceleracion),
+                                     pts_giro = VALUES(pts_giro), pts_exceso = VALUES(pts_exceso),
+                                     vel_alta_kmh = VALUES(vel_alta_kmh), rpm_max = VALUES(rpm_max), km_minimo = VALUES(km_minimo)";
+
+            await _defaultConnection.ExecuteAsync(sql, new
+            {
+                Codusuario = codusuario,
+                config.PtsFrenada, config.PtsAceleracion, config.PtsGiro, config.PtsExceso,
+                config.VelAltaKmh, config.RpmMax, config.KmMinimo
+            }, transaction: _defaultTransaction);
         }
     }
 }

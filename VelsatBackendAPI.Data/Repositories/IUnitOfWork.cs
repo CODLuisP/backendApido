@@ -50,7 +50,7 @@ namespace VelsatBackendAPI.Data.Repositories
         IServiciosRutasRepository ServiciosRutasRepository { get; }
 
         IConductorTelemetriaRepository ConductorTelemetriaRepository { get; }
-        IConduccionResumenRepository ConduccionResumenRepository { get; }
+        IConduccionEficienteRepository ConduccionEficienteRepository { get; }
 
         void SaveChanges();
 

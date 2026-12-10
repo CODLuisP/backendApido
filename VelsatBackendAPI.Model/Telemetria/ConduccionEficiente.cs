@@ -81,27 +81,22 @@ namespace VelsatBackendAPI.Model.Telemetria
     public class ConduccionVehiculosResponse
     {
         public PeriodoConduccion Periodo { get; set; } = new();
-
-        // Hora de Perú de la última actualización de los datos del período; null si aún no hay datos.
-        public DateTime? UltimaActualizacion { get; set; }
-
         public List<ConduccionVehiculo> Vehiculos { get; set; } = new();
     }
 
     public class ConduccionConductoresResponse
     {
         public PeriodoConduccion Periodo { get; set; } = new();
-        public DateTime? UltimaActualizacion { get; set; }
         public List<ConduccionConductorResumen> Conductores { get; set; } = new();
     }
 
-    // Suma del resumen diario de un (placa, conductor) en el período. Uso interno entre repositorio y cálculo.
+    // Totales de un (placa, conductor) en el período. Uso interno entre el cálculo y la respuesta.
     public class ConduccionAcumulado
     {
         public string Placa { get; set; } = "";
         public string CodigoIbutton { get; set; } = "";
         public decimal Km { get; set; }
-        public decimal KmConLitros { get; set; }     // km de los días que sí tienen dato de combustible
+        public decimal KmConLitros { get; set; }     // km de los tramos que sí tienen dato de combustible
         public decimal Litros { get; set; }
         public int SegConduccion { get; set; }
         public int Frenadas { get; set; }
@@ -112,7 +107,19 @@ namespace VelsatBackendAPI.Model.Telemetria
         public int Excesos { get; set; }
         public int SegRalenti { get; set; }
         public int SegRpmExceso { get; set; }
-        public DateTime? Actualizado { get; set; }
+    }
+
+    // Un registro de eventdata (o de una tabla depurada) con lo que necesita el cálculo.
+    public class RegistroConduccion
+    {
+        public string Placa { get; set; } = "";
+        public long Timestamp { get; set; }           // Unix, UTC
+        public double? SpeedKph { get; set; }         // velocidad GPS
+        public long? Odometro { get; set; }           // io87, odómetro del tablero (CAN), en metros
+        public bool? Ignicion { get; set; }
+        public long? Combustible { get; set; }        // io83, litros x 10
+        public long? Rpm { get; set; }                // io85
+        public string? Conductor { get; set; }        // attributes.driverUniqueId
     }
 
     public class ConductorRegistrado

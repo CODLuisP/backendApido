@@ -9,14 +9,14 @@ Pantalla equivalente a "Conducción eficiente" de Frotcom. Tiene dos vistas (**C
 
 ---
 
-## Aviso importante: datos de prueba
+## Cómo se obtienen los datos
 
-El proceso que calcula el resumen **está apagado a propósito** en el servidor. Por eso **no hay datos actuales**: hoy solo existe el resumen del **8 de diciembre de 2026**, de la unidad `834-d6y950` de `movilbus`.
+Todo se **calcula en el momento de la consulta**, no hay datos guardados aparte:
 
-- Para ver algo en pantalla hay que usar `periodo=personalizado&desde=2026-12-08&hasta=2026-12-08`.
-- Con `hoy`, `ayer`, etc. las unidades salen con valores en cero (y `puntos: null`).
-- Esa unidad aún no tiene conductor con iButton, así que en la vista de conductores solo aparecerá la fila "Ningún conductor".
-- Cuando quieran datos actuales, avisen a backend y se enciende el proceso. A partir de entonces se recalcula **hoy cada 15 minutos** y los días pasados quedan cerrados. No hay que cambiar nada en el front.
+- Frenadas, aceleraciones, giros y excesos de velocidad salen de los eventos de Traccar.
+- Kilometraje, conductor, tiempo de conducción, velocidad de cada evento, ralentí, combustible y RPM salen de los registros del GPS en la base de datos (los recientes y los depurados).
+- Por eso cualquier fecha y hora tiene datos, desde que la unidad tiene telemetría instalada (hoy solo `834-d6y950`, desde inicios de diciembre de 2026) y hasta unos **6 meses** atrás.
+- La respuesta puede tardar **unos segundos**, más cuanto más largo el rango y más unidades tenga la cuenta. Muestren un indicador de carga y eviten disparar la consulta en cada cambio del filtro: mejor al pulsar "Aplicar".
 
 ---
 
@@ -28,7 +28,8 @@ Parámetros de consulta:
 |---|---|
 | `codusuario` | Obligatorio. |
 | `periodo` | Opcional, por defecto `hoy`. |
-| `desde`, `hasta` | Solo con `periodo=personalizado`. Formato `yyyy-MM-dd`. |
+| `desde`, `hasta` | Solo con `periodo=personalizado`. Formato `yyyy-MM-ddTHH:mm` (ej. `2026-12-08T02:00`). |
+| `placas` | Opcional. Placas separadas por comas para ver solo esas unidades (botón "Filtro"). |
 
 Valores de `periodo`, tal como en el filtro de Frotcom:
 
@@ -45,7 +46,8 @@ Valores de `periodo`, tal como en el filtro de Frotcom:
 | `personalizado` | Rango personalizado |
 
 Reglas:
-- Todas las fechas son **hora de Perú**. El resumen se guarda por día, así que el rango se toma por días completos (la hora de `desde`/`hasta` se ignora).
+- Todas las fechas son **hora de Perú**, con hora y minutos, igual que el rango personalizado de Frotcom. Ejemplo: `desde=2026-12-08T02:00&hasta=2026-12-10T23:59` es del 8 a las 02:00 al 10 a las 23:59, continuo.
+- Sin hora, `desde` toma 00:00 y `hasta` toma 23:59:59. Un `hasta` con hora 00:00 también se toma como fin de ese día.
 - Máximo **31 días** por consulta. Si se pasa, responde 400.
 - La respuesta repite el rango resuelto en `periodo`, útil para mostrar "del 08/12 al 08/12". Sus fechas vienen **sin zona horaria** (ya son hora de Perú; no las convierta).
 
@@ -54,10 +56,10 @@ Reglas:
 ## 2. Vista "Vehículos"
 
 ```
-GET /api/conduccioneficiente/vehiculos?codusuario=movilbus&periodo=personalizado&desde=2026-12-08&hasta=2026-12-08
+GET /api/conduccioneficiente/vehiculos?codusuario=movilbus&periodo=personalizado&desde=2026-12-08T00:00&hasta=2026-12-08T23:59
 ```
 
-Respuesta de ejemplo (datos reales del 8 de diciembre):
+Respuesta de ejemplo (valores ilustrativos):
 
 ```json
 {
@@ -68,7 +70,6 @@ Respuesta de ejemplo (datos reales del 8 de diciembre):
     "desdeUnix": 1796706000,
     "hastaUnix": 1796792399
   },
-  "ultimaActualizacion": "2026-12-09T11:43:08",
   "vehiculos": [
     {
       "placa": "834-d6y950",
@@ -79,15 +80,15 @@ Respuesta de ejemplo (datos reales del 8 de diciembre):
       "tiempoConduccionSeg": 17501,
       "consumoMedioKmGal": 8.64,
       "frenadas": 7,
-      "frenadasBaja": 7,
-      "frenadasAlta": 0,
+      "frenadasBaja": 6,
+      "frenadasAlta": 1,
       "aceleraciones": 0,
       "aceleracionesBaja": 0,
       "aceleracionesAlta": 0,
       "giros": 11,
       "excesos": 0,
       "rpmExcesoSeg": 0,
-      "ralentiSeg": 44108
+      "ralentiSeg": 2700
     }
   ]
 }
@@ -102,7 +103,7 @@ Una fila por vehículo con telemetría de la cuenta, **aunque no haya tenido act
 | Vehículo | `placa` | Texto. |
 | Conductores | `conductores`, `sinConductor` | Ver abajo. |
 | Puntos de conducción | `puntos` | De 0 a 10 con un decimal. `null` → mostrar "—" (menos de los km mínimos). |
-| Kilometraje | `km` | Número con 2 decimales y "km". |
+| Kilometraje | `km` | Número con 2 decimales y "km". Sale del odómetro del tablero (CAN). |
 | Tiempo de conducción | `tiempoConduccionSeg` | Está en **segundos**: convertir a `hh:mm` (17501 → 4:51). |
 | Consumo medio | `consumoMedioKmGal` | Km por galón con 2 decimales. `null` → "—" (sin datos de combustible). |
 
@@ -128,9 +129,9 @@ Una fila por vehículo con telemetría de la cuenta, **aunque no haya tenido act
 - `aceleraciones` y `frenadas` son los **totales** (baja + alta). El límite entre baja y alta velocidad se configura en la sección 4 (`velAltaKmh`).
 - Si de un evento no se puede saber la velocidad, cuenta como baja velocidad.
 
-> `ralentiSeg` **no es fiable todavía**: la ignición aún no está conectada físicamente en los equipos y el valor sale inflado (por ejemplo 12 horas en un día). Recomendamos no mostrarlo por ahora.
+> `ralentiSeg` es el tiempo con la unidad detenida, la ignición encendida y el motor girando (RPM mayor que 0). La ignición aún no está conectada físicamente en los equipos, así que puede haber diferencias hasta que se conecte.
 
-`ultimaActualizacion` (hora de Perú) indica cuándo se calcularon por última vez los datos del período. Útil para un texto tipo "Actualizado a las 11:43". Es `null` si aún no hay datos.
+Definiciones: la unidad está **en movimiento** desde 2 km/h. Si el GPS deja de reportar más de 2 minutos, ese hueco no se cuenta como conducción, ralentí ni RPM.
 
 ---
 
@@ -140,12 +141,15 @@ Una fila por vehículo con telemetría de la cuenta, **aunque no haya tenido act
 GET /api/conduccioneficiente/conductores?codusuario=movilbus&periodo=ultimos_7_dias
 ```
 
-Mismos parámetros. Respuesta:
+Mismos parámetros, más uno opcional:
+
+- `conductores`: códigos iButton separados por comas para ver solo esos conductores. Use `ninguno` para la fila "Ningún conductor".
+
+Respuesta:
 
 ```json
 {
   "periodo": { "...": "igual que arriba" },
-  "ultimaActualizacion": "2026-12-09T11:43:08",
   "conductores": [
     {
       "id": 3,
@@ -181,20 +185,20 @@ Mismos parámetros. Respuesta:
       "tiempoConduccionSeg": 17501,
       "consumoMedioKmGal": 8.64,
       "frenadas": 7,
-      "frenadasBaja": 7,
-      "frenadasAlta": 0,
+      "frenadasBaja": 6,
+      "frenadasAlta": 1,
       "aceleraciones": 0,
       "aceleracionesBaja": 0,
       "aceleracionesAlta": 0,
       "giros": 11,
       "excesos": 0,
       "rpmExcesoSeg": 0,
-      "ralentiSeg": 44108
+      "ralentiSeg": 2700
     }
   ]
 }
 ```
-(El primer conductor es solo ilustrativo: hoy no hay datos con iButton.)
+(Valores ilustrativos.)
 
 - Solo salen los conductores **con actividad** en el período.
 - Orden: conductores por nombre; los iButton no registrados por su código; **"Ningún conductor" siempre al final** (`sinConductor: true`, `nombre: null`; ponerle la etiqueta en el front).
@@ -236,7 +240,7 @@ Content-Type: application/json
 - `rpmMax`: entre 500 y 10000. Por encima de estas RPM se acumula tiempo de exceso de revoluciones.
 - `kmMinimo`: entre 0 y 1000. Con menos kilómetros que esto en el período, `puntos` sale `null`.
 - Responde 200 con la configuración guardada.
-- **Los puntos y los km mínimos** se aplican también a los días pasados: se calculan al consultar. En cambio, `velAltaKmh` y `rpmMax` **solo afectan a los cálculos nuevos** (la separación por velocidad y las RPM se guardan al calcular cada día).
+- El cambio se aplica a **todas las consultas siguientes, de cualquier fecha**, porque todo se calcula al consultar.
 
 Texto sugerido para el formulario:
 
@@ -267,6 +271,7 @@ La separación en baja y alta velocidad es informativa: **ambas descuentan igual
 | Código | Cuándo | Cuerpo |
 |---|---|---|
 | 400 | Falta `codusuario`, período no válido, fecha mal escrita, rango mayor a 31 días, valores fuera de rango en el PUT | `{ "mensaje": "..." }` (mostrar el mensaje) |
+| 502 | No se pudo consultar Traccar (eventos) | `{ "mensaje": "...", "error": "..." }` |
 | 500 | Error en el servidor | `{ "mensaje": "...", "error": "..." }` |
 
 Una cuenta inexistente o sin unidades con telemetría **no da error**: responde 200 con la lista vacía.
@@ -279,4 +284,4 @@ Una cuenta inexistente o sin unidades con telemetría **no da error**: responde 
 2. Tabla con las columnas de la sección 2 o 3 según la vista.
 3. Convertir `tiempoConduccionSeg` a `hh:mm` y mostrar "—" cuando `puntos` o `consumoMedioKmGal` sean `null`.
 4. Pantalla de configuración del puntaje con `GET` y `PUT` de la sección 4.
-5. No usar ni mostrar el endpoint `POST .../recalcular`: es solo para uso interno de backend.
+5. Mostrar un indicador de carga: cada consulta se calcula en el momento y puede tardar unos segundos.

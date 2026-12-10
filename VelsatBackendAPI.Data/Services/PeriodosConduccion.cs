@@ -17,9 +17,6 @@ namespace VelsatBackendAPI.Data.Services
         public const string UltimoMes = "ultimo_mes";
         public const string Personalizado = "personalizado";
 
-        // La depuración diaria pasa a historicos el día (hoy - 7). Lo posterior sigue en eventdata.
-        public const int DiasDeRetrasoDepuracion = 7;
-
         // Tope de días por consulta: cubre "este mes", "último mes" y "últimos 30 días".
         public const int MaxDiasConsulta = 31;
 

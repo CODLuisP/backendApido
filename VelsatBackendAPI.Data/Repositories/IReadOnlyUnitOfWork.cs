@@ -55,7 +55,6 @@ namespace VelsatBackendAPI.Data.Repositories
         IServicioActualRepository ServicioActualRepository { get; }
 
         IConductorTelemetriaRepository ConductorTelemetriaRepository { get; }
-        IConduccionResumenRepository ConduccionResumenRepository { get; }
 
         IConduccionEficienteRepository ConduccionEficienteRepository { get; }
     }

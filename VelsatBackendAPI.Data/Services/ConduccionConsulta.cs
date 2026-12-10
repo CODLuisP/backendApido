@@ -2,7 +2,7 @@ using VelsatBackendAPI.Model.Telemetria;
 
 namespace VelsatBackendAPI.Data.Services
 {
-    // Arma lo que ve la pantalla a partir de los acumulados del resumen diario. Función pura.
+    // Arma lo que ve la pantalla a partir de los totales por (placa, conductor). Función pura.
     public static class ConduccionConsulta
     {
         private const decimal LitrosPorGalon = 3.785m;
@@ -66,9 +66,6 @@ namespace VelsatBackendAPI.Data.Services
                 .ThenBy(r => r.Nombre ?? r.CodigoIbutton, StringComparer.CurrentCultureIgnoreCase)
                 .ToList();
         }
-
-        public static DateTime? UltimaActualizacion(IEnumerable<ConduccionAcumulado> acumulados) =>
-            acumulados.Where(a => a.Actualizado != null).Select(a => a.Actualizado).Max();
 
         // Puntos 0 a 10: se suman eventos y km del período y recién entonces se calcula (nunca promediar días).
         // Se parte de 10 y cada evento descuenta sus puntos por cada 100 km recorridos.
