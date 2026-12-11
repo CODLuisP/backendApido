@@ -14,7 +14,13 @@ namespace VelsatBackendAPI.Data.Services
         private static readonly XLColor Gris = XLColor.FromHtml("#EDEFF2");
         private static readonly XLColor Rojo = XLColor.FromHtml("#C0392B");
 
-        private record Columna(string Titulo, double Ancho, Func<ConduccionMetricas, object?> Valor, string? Formato = null);
+        // Colores estándar de Excel para bueno / regular / malo, según la nota de la columna.
+        private static readonly (XLColor Fondo, XLColor Texto) NotaBuena = (XLColor.FromHtml("#C6EFCE"), XLColor.FromHtml("#006100"));
+        private static readonly (XLColor Fondo, XLColor Texto) NotaRegular = (XLColor.FromHtml("#FFEB9C"), XLColor.FromHtml("#9C5700"));
+        private static readonly (XLColor Fondo, XLColor Texto) NotaMala = (XLColor.FromHtml("#FFC7CE"), XLColor.FromHtml("#9C0006"));
+
+        private record Columna(string Titulo, double Ancho, Func<ConduccionMetricas, object?> Valor, string? Formato = null,
+            Func<ConduccionMetricas, int?>? Nota = null);
 
         public static async Task<byte[]> GenerarAsync(
             string clasificarPor, bool detallada, PeriodoConduccion periodo,
@@ -24,18 +30,22 @@ namespace VelsatBackendAPI.Data.Services
             bool porVehiculo = clasificarPor == "vehiculos";
 
             var columnas = new List<Columna>();
-            columnas.Add(new("PUNTOS", 11, m => m.Puntos.HasValue ? m.Puntos.Value : "—", "0.0"));
 
-            if (detallada)
+            // Como en Frotcom: la simplificada muestra el puntaje total; la detallada, cada columna con el color de su nota.
+            if (!detallada)
             {
-                columnas.Add(new("ACEL. BAJA VEL.", 14, m => m.AceleracionesBaja));
-                columnas.Add(new("ACEL. ALTA VEL.", 14, m => m.AceleracionesAlta));
-                columnas.Add(new("FRENADA BAJA VEL.", 14, m => m.FrenadasBaja));
-                columnas.Add(new("FRENADA ALTA VEL.", 14, m => m.FrenadasAlta));
-                columnas.Add(new("GIROS BRUSCOS", 13, m => m.Giros));
-                columnas.Add(new("EXCESO DE VELOCIDAD", 14, m => m.Excesos));
-                columnas.Add(new("RPM EXCESO (hh:mm)", 14, m => Hora(m.RpmExcesoSeg)));
-                columnas.Add(new("RALENTÍ (hh:mm)", 14, m => Hora(m.RalentiSeg)));
+                columnas.Add(new("PUNTOS", 11, m => m.Puntos.HasValue ? m.Puntos.Value : "—", "0.0"));
+            }
+            else
+            {
+                columnas.Add(new("ACEL. BAJA VEL.", 14, m => m.AceleracionesBaja, null, m => m.Notas.AceleracionesBaja));
+                columnas.Add(new("ACEL. ALTA VEL.", 14, m => m.AceleracionesAlta, null, m => m.Notas.AceleracionesAlta));
+                columnas.Add(new("FRENADA BAJA VEL.", 14, m => m.FrenadasBaja, null, m => m.Notas.FrenadasBaja));
+                columnas.Add(new("FRENADA ALTA VEL.", 14, m => m.FrenadasAlta, null, m => m.Notas.FrenadasAlta));
+                columnas.Add(new("GIROS BRUSCOS", 13, m => m.Giros, null, m => m.Notas.Giros));
+                columnas.Add(new("RALENTÍ EXCESIVO (hh:mm)", 15, m => Hora(m.RalentiExcesivoSeg), null, m => m.Notas.RalentiExcesivo));
+                columnas.Add(new("RPM EXCESIVAS (hh:mm)", 14, m => Hora(m.RpmExcesoSeg), null, m => m.Notas.RpmExceso));
+                columnas.Add(new("ALARMAS", 12, m => m.Alarmas, null, m => m.Notas.Alarmas));
             }
 
             columnas.Add(new("KILOMETRAJE (km)", 15, m => m.Km, "#,##0.00"));
@@ -140,8 +150,18 @@ namespace VelsatBackendAPI.Data.Services
                 rango.Style.Alignment.Vertical = XLAlignmentVerticalValues.Center;
                 ws.Cell(fila, 4).Style.Alignment.WrapText = true;
 
+                // Vista detallada: cada columna con el color de su nota
+                for (int i = 0; i < columnas.Count; i++)
+                {
+                    if (columnas[i].Nota?.Invoke(f.Metricas) is not { } nota) continue;
+                    var (fondo, texto) = nota >= 8 ? NotaBuena : nota >= 5 ? NotaRegular : NotaMala;
+                    var celda = ws.Cell(fila, primeraNumerica + i);
+                    celda.Style.Fill.BackgroundColor = fondo;
+                    celda.Style.Font.FontColor = texto;
+                }
+
                 // Puntaje bajo en rojo, como la alerta de la pantalla
-                if (f.Metricas.Puntos is { } p && p < puntajeAlerta)
+                if (!detallada && f.Metricas.Puntos is { } p && p < puntajeAlerta)
                 {
                     ws.Cell(fila, primeraNumerica).Style.Font.FontColor = Rojo;
                     ws.Cell(fila, primeraNumerica).Style.Font.Bold = true;

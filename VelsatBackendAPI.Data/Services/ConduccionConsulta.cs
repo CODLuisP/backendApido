@@ -94,6 +94,8 @@ namespace VelsatBackendAPI.Data.Services
             m.Giros = filas.Sum(f => f.Giros);
             m.Excesos = filas.Sum(f => f.Excesos);
             m.RalentiSeg = filas.Sum(f => f.SegRalenti);
+            m.RalentiExcesivoSeg = filas.Sum(f => f.SegRalentiExcesivo);
+            m.Alarmas = m.Excesos + filas.Sum(f => f.OtrasAlarmas);
 
             decimal litros = filas.Sum(f => f.Litros);
             decimal kmConLitros = filas.Sum(f => f.KmConLitros);
@@ -109,6 +111,8 @@ namespace VelsatBackendAPI.Data.Services
                 m.BajoRpmMaxPct = Math.Round(Math.Max(0m, 100m - m.RpmExcesoSeg * 100m / m.TiempoConduccionSeg), 1);
                 m.RalentiPct = Math.Round(m.RalentiSeg * 100m / m.TiempoConduccionSeg, 1);
             }
+
+            m.Notas = NotasConduccionCalculo.Calcular(m, o);
 
             m.Puntos = Puntos(m.Km, m.Frenadas, m.Aceleraciones, m.Giros, m.Excesos, o);
         }

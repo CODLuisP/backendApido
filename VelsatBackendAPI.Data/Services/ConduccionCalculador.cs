@@ -23,6 +23,9 @@ namespace VelsatBackendAPI.Data.Services
         // Para tomar la velocidad de un evento, el registro más cercano debe estar a este máximo.
         private const int MaxSegundosVelocidadEvento = 60;
 
+        // Un ralentí continuo más largo que esto es "ralentí excesivo" (se cuenta completo).
+        public const int MinSegundosRalentiExcesivo = 300;
+
         private const double NudosAKmh = 1.852;
         private const double ToleranciaExcesoKmh = 5;
         private const int SegundosAntiRepeticion = 10;
@@ -51,6 +54,17 @@ namespace VelsatBackendAPI.Data.Services
             }
 
             var lista = registros.OrderBy(r => r.Timestamp).ToList();
+
+            // Ralentí en curso: tramos seguidos con la unidad detenida y el motor encendido.
+            var ralenti = new List<(string Codigo, int Seg)>();
+            void CerrarRalenti()
+            {
+                if (ralenti.Sum(r => r.Seg) > MinSegundosRalentiExcesivo)
+                {
+                    foreach (var (c, seg) in ralenti) Fila(c).SegRalentiExcesivo += seg;
+                }
+                ralenti.Clear();
+            }
 
             for (int i = 0; i + 1 < lista.Count; i++)
             {
@@ -83,6 +97,7 @@ namespace VelsatBackendAPI.Data.Services
 
                 if (dt > MaxSegundosTramo)
                 {
+                    CerrarRalenti();
                     Fila(codigo);
                     continue;
                 }
@@ -93,10 +108,20 @@ namespace VelsatBackendAPI.Data.Services
                 if (enMovimiento) fila.SegConduccion += (int)dt;
 
                 // Ralentí: motor encendido (ignición y RPM > 0) con la unidad detenida.
-                if (!enMovimiento && a.Ignicion == true && (a.Rpm ?? 0) > 0) fila.SegRalenti += (int)dt;
+                if (!enMovimiento && a.Ignicion == true && (a.Rpm ?? 0) > 0)
+                {
+                    fila.SegRalenti += (int)dt;
+                    ralenti.Add((codigo, (int)dt));
+                }
+                else
+                {
+                    CerrarRalenti();
+                }
 
                 if ((a.Rpm ?? 0) > config.RpmMax) fila.SegRpmExceso += (int)dt;
             }
+
+            CerrarRalenti();
 
             foreach (var (codigo, m) in metros)
             {
@@ -140,12 +165,13 @@ namespace VelsatBackendAPI.Data.Services
                     case "hardAcceleration": fila.Aceleraciones++; if (alta) fila.AceleracionesAlta++; break;
                     case "hardCornering": fila.Giros++; break;
                     case "deviceOverspeed": fila.Excesos++; break;
+                    default: fila.OtrasAlarmas++; break;   // "alarm:<tipo>"
                 }
             }
 
             return filas.Values
                 .Where(f => f.Km > 0 || f.SegConduccion > 0 || f.SegRalenti > 0 || f.SegRpmExceso > 0 || f.Litros > 0
-                         || f.Frenadas + f.Aceleraciones + f.Giros + f.Excesos > 0)
+                         || f.Frenadas + f.Aceleraciones + f.Giros + f.Excesos + f.OtrasAlarmas > 0)
                 .OrderBy(f => f.CodigoIbutton)
                 .ToList();
         }
@@ -194,8 +220,15 @@ namespace VelsatBackendAPI.Data.Services
         {
             if (e.Type == "alarm")
             {
-                return e.Attributes?.Alarm is "hardBraking" or "hardAcceleration" or "hardCornering"
-                    ? e.Attributes.Alarm : null;
+                string? alarma = e.Attributes?.Alarm;
+                if (string.IsNullOrWhiteSpace(alarma)) return null;
+                if (alarma is "hardBraking" or "hardAcceleration" or "hardCornering") return alarma;
+
+                // El exceso de velocidad ya se cuenta con deviceOverspeed: no se repite como alarma.
+                if (alarma == "overspeed") return null;
+
+                // Cualquier otra alarma del equipo (corte de energía, SOS, etc.) suma en "alarmas".
+                return "alarm:" + alarma;
             }
 
             if (e.Type == "deviceOverspeed")

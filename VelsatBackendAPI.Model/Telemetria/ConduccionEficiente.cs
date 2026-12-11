@@ -41,6 +41,15 @@ namespace VelsatBackendAPI.Model.Telemetria
         // Segundos de ralentí. Poco fiable mientras la ignición no esté conectada en los equipos.
         public int RalentiSeg { get; set; }
 
+        // Segundos de ralentí en paradas de más de 5 minutos seguidos (cada parada se cuenta completa).
+        public int RalentiExcesivoSeg { get; set; }
+
+        // Excesos de velocidad + alarmas del equipo que no son de conducción (no incluye frenadas, aceleraciones ni giros).
+        public int Alarmas { get; set; }
+
+        // Nota de 0 a 10 de cada columna de la vista detallada, para el color de la barra.
+        public NotasConduccion Notas { get; set; } = new();
+
         // Galones consumidos (io83). null si no hay datos de combustible.
         public decimal? ConsumoTotalGal { get; set; }
 
@@ -52,6 +61,21 @@ namespace VelsatBackendAPI.Model.Telemetria
 
         // ralentí ÷ tiempo de conducción, en %. Puede pasar de 100. null si no hubo conducción.
         public decimal? RalentiPct { get; set; }
+    }
+
+    // Nota de 1 (mal) a 10 (bien) por columna. Eventos: según cuántos hubo por cada 100 km
+    // (null con menos de los km mínimos). Tiempos: según el % del tiempo de conducción (null sin conducción).
+    public class NotasConduccion
+    {
+        public int? AceleracionesBaja { get; set; }
+        public int? AceleracionesAlta { get; set; }
+        public int? FrenadasBaja { get; set; }
+        public int? FrenadasAlta { get; set; }
+        public int? Giros { get; set; }
+        public int? Excesos { get; set; }
+        public int? Alarmas { get; set; }
+        public int? RalentiExcesivo { get; set; }
+        public int? RpmExceso { get; set; }
     }
 
     // Un conductor que manejó el vehículo dentro del período.
@@ -118,7 +142,9 @@ namespace VelsatBackendAPI.Model.Telemetria
         public int Giros { get; set; }
         public int Excesos { get; set; }
         public int SegRalenti { get; set; }
+        public int SegRalentiExcesivo { get; set; }
         public int SegRpmExceso { get; set; }
+        public int OtrasAlarmas { get; set; }        // alarmas del equipo que no son frenada, aceleración, giro ni exceso
     }
 
     // Un registro de eventdata (o de una tabla depurada) con lo que necesita el cálculo.
