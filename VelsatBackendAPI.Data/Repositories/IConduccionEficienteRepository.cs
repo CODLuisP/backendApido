@@ -13,6 +13,9 @@ namespace VelsatBackendAPI.Data.Repositories
         // Lee eventdata y, si el rango toca días ya depurados, las tablas que lista historicos.
         Task<List<RegistroConduccion>> GetRegistros(string codusuario, IReadOnlyCollection<string> placas, long desdeUnix, long hastaUnix);
 
+        // Registros de una placa con sus datos de combustible, ordenados por hora (eventdata y tablas depuradas).
+        Task<List<RegistroCombustible>> GetRegistrosCombustible(string codusuario, string placa, long desdeUnix, long hastaUnix);
+
         // Conductores registrados con esos iButton.
         Task<List<ConductorRegistrado>> GetConductores(string codusuario, IReadOnlyCollection<string> codigos);
 

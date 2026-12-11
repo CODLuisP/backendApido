@@ -148,4 +148,61 @@ namespace VelsatBackendAPI.Model.Telemetria
         // Con menos km que esto en el período no se calcula puntaje.
         public decimal KmMinimo { get; set; } = 10;
     }
+
+    // Un registro con los datos de combustible, tal como llega del equipo.
+    public class RegistroCombustible
+    {
+        public long Timestamp { get; set; }           // Unix, UTC
+        public double? SpeedKph { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+        public long? Odometro { get; set; }           // io87, metros
+        public long? Combustible { get; set; }        // io83, litros x 10 (contador acumulado)
+        public long? NivelTanque { get; set; }        // io89, % del tanque
+        public long? Rpm { get; set; }                // io85
+    }
+
+    // Un punto del gráfico de combustible: uno por registro del equipo.
+    public class CombustiblePunto
+    {
+        public int Item { get; set; }
+        public string Fecha { get; set; } = "";       // dd/MM/yyyy, hora de Perú
+        public string Hora { get; set; } = "";        // HH:mm:ss, hora de Perú
+        public long Timestamp { get; set; }           // Unix, UTC
+        public double? SpeedKph { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+        public int? Rpm { get; set; }
+
+        // Contador de combustible del motor en litros (io83 / 10). Solo sube.
+        public decimal? ContadorLitros { get; set; }
+
+        // Litros consumidos desde el registro anterior con dato de combustible.
+        public decimal LitrosTramo { get; set; }
+
+        // Litros consumidos desde el inicio del rango consultado.
+        public decimal LitrosAcumulados { get; set; }
+
+        // Nivel del tanque en porcentaje (io89); null si el registro no lo trae.
+        public int? NivelTanquePct { get; set; }
+    }
+
+    public class CombustibleResumen
+    {
+        public int Registros { get; set; }
+        public decimal Litros { get; set; }
+        public decimal Km { get; set; }
+
+        // km por galón; null si no hay litros o km.
+        public decimal? KmPorGalon { get; set; }
+        public int? NivelInicialPct { get; set; }
+        public int? NivelFinalPct { get; set; }
+    }
+
+    public class CombustibleReporte
+    {
+        public string? Mensaje { get; set; }
+        public CombustibleResumen Resumen { get; set; } = new();
+        public List<CombustiblePunto> Puntos { get; set; } = new();
+    }
 }

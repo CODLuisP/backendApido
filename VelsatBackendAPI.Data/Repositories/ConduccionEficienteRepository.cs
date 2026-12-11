@@ -19,6 +19,12 @@ namespace VelsatBackendAPI.Data.Repositories
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io85')) AS UNSIGNED) AS Rpm,
             JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.driverUniqueId')) AS Conductor";
 
+        private const string ColumnasCombustible = @"`timestamp` AS Timestamp, speedKPH AS SpeedKph, latitude AS Latitude, longitude AS Longitude,
+            CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io87')) AS UNSIGNED) AS Odometro,
+            CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io83')) AS UNSIGNED) AS Combustible,
+            CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io89')) AS UNSIGNED) AS NivelTanque,
+            CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io85')) AS UNSIGNED) AS Rpm";
+
         private readonly IDbConnection _defaultConnection;
         private readonly IDbConnection _secondConnection;
         private readonly IDbTransaction? _defaultTransaction;
@@ -44,14 +50,44 @@ namespace VelsatBackendAPI.Data.Repositories
         {
             if (placas.Count == 0) return new List<RegistroConduccion>();
 
-            var parametros = new { Codusuario = codusuario, Placas = placas, Desde = desdeUnix, Hasta = hastaUnix };
-            string Sql(string tabla) => $@"SELECT {Columnas} FROM {tabla}
-                                           WHERE accountID = @Codusuario AND deviceID IN @Placas
+            var registros = await Consultar<RegistroConduccion>(
+                Columnas, "deviceID IN @Placas", new { Placas = placas }, codusuario, desdeUnix, hastaUnix);
+
+            return registros
+                .GroupBy(r => (r.Placa, r.Timestamp))
+                .Select(g => g.First())
+                .OrderBy(r => r.Placa).ThenBy(r => r.Timestamp)
+                .ToList();
+        }
+
+        public async Task<List<RegistroCombustible>> GetRegistrosCombustible(
+            string codusuario, string placa, long desdeUnix, long hastaUnix)
+        {
+            var registros = await Consultar<RegistroCombustible>(
+                ColumnasCombustible, "deviceID = @Placa", new { Placa = placa }, codusuario, desdeUnix, hastaUnix);
+
+            return registros
+                .GroupBy(r => r.Timestamp)
+                .Select(g => g.First())
+                .OrderBy(r => r.Timestamp)
+                .ToList();
+        }
+
+        // Siempre eventdata (la depuración puede atrasarse) y además las tablas depuradas que se cruzan
+        // con el rango. Quien llama quita los registros repetidos entre ambos lados.
+        private async Task<List<T>> Consultar<T>(
+            string columnas, string filtro, object filtroParametros, string codusuario, long desdeUnix, long hastaUnix)
+        {
+            var parametros = new DynamicParameters(filtroParametros);
+            parametros.Add("Codusuario", codusuario);
+            parametros.Add("Desde", desdeUnix);
+            parametros.Add("Hasta", hastaUnix);
+
+            string Sql(string tabla) => $@"SELECT {columnas} FROM {tabla}
+                                           WHERE accountID = @Codusuario AND {filtro}
                                              AND `timestamp` BETWEEN @Desde AND @Hasta";
 
-            // Siempre eventdata (la depuración puede atrasarse) y además las tablas depuradas que se cruzan
-            // con el rango. Un registro que esté en ambos lados se cuenta una sola vez.
-            var registros = (await _defaultConnection.QueryAsync<RegistroConduccion>(
+            var registros = (await _defaultConnection.QueryAsync<T>(
                 Sql("eventdata"), parametros, transaction: _defaultTransaction)).ToList();
 
             var tablas = (await _defaultConnection.QueryAsync<Historicos>(
@@ -66,15 +102,11 @@ namespace VelsatBackendAPI.Data.Repositories
                     throw new InvalidOperationException($"Nombre de tabla histórica no válido: {tabla.Tabla}");
                 }
 
-                registros.AddRange(await _secondConnection.QueryAsync<RegistroConduccion>(
+                registros.AddRange(await _secondConnection.QueryAsync<T>(
                     Sql(tabla.Tabla), parametros, transaction: _secondTransaction));
             }
 
-            return registros
-                .GroupBy(r => (r.Placa, r.Timestamp))
-                .Select(g => g.First())
-                .OrderBy(r => r.Placa).ThenBy(r => r.Timestamp)
-                .ToList();
+            return registros;
         }
 
         public async Task<List<ConductorRegistrado>> GetConductores(string codusuario, IReadOnlyCollection<string> codigos)
