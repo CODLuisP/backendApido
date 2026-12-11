@@ -101,6 +101,15 @@ namespace VelsatBackendAPI.Data.Services
                 ? Math.Round(kmConLitros / (litros / LitrosPorGalon), 2)
                 : null;
 
+            m.ConsumoTotalGal = litros > 0 ? Math.Round(litros / LitrosPorGalon, 2) : null;
+
+            if (m.TiempoConduccionSeg > 0)
+            {
+                m.VelocidadPromedioKmh = Math.Round(m.Km / (m.TiempoConduccionSeg / 3600m), 1);
+                m.BajoRpmMaxPct = Math.Round(Math.Max(0m, 100m - m.RpmExcesoSeg * 100m / m.TiempoConduccionSeg), 1);
+                m.RalentiPct = Math.Round(m.RalentiSeg * 100m / m.TiempoConduccionSeg, 1);
+            }
+
             m.Puntos = Puntos(m.Km, m.Frenadas, m.Aceleraciones, m.Giros, m.Excesos, o);
         }
 

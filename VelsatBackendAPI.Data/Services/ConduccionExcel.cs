@@ -41,6 +41,10 @@ namespace VelsatBackendAPI.Data.Services
             columnas.Add(new("KILOMETRAJE (km)", 15, m => m.Km, "#,##0.00"));
             columnas.Add(new("TIEMPO DE CONDUCCIÓN (hh:mm)", 22, m => Hora(m.TiempoConduccionSeg)));
             columnas.Add(new("CONSUMO MEDIO (km/gal)", 17, m => m.ConsumoMedioKmGal.HasValue ? m.ConsumoMedioKmGal.Value : "—", "0.00"));
+            columnas.Add(new("CONSUMO TOTAL (gal)", 15, m => m.ConsumoTotalGal.HasValue ? m.ConsumoTotalGal.Value : "—", "0.00"));
+            columnas.Add(new("VELOCIDAD PROMEDIO (km/h)", 17, m => m.VelocidadPromedioKmh.HasValue ? m.VelocidadPromedioKmh.Value : "—", "0.0"));
+            columnas.Add(new("BAJO RPM MÁXIMAS (%)", 15, m => m.BajoRpmMaxPct.HasValue ? m.BajoRpmMaxPct.Value : "—", "0.0"));
+            columnas.Add(new("RALENTÍ / TIEMPO DE CONDUCCIÓN (%)", 20, m => m.RalentiPct.HasValue ? m.RalentiPct.Value : "—", "0.0"));
 
             // Columnas B (item) y C y D (identificación) van antes de las numéricas.
             const int primeraNumerica = 5;

@@ -40,6 +40,18 @@ namespace VelsatBackendAPI.Model.Telemetria
 
         // Segundos de ralentí. Poco fiable mientras la ignición no esté conectada en los equipos.
         public int RalentiSeg { get; set; }
+
+        // Galones consumidos (io83). null si no hay datos de combustible.
+        public decimal? ConsumoTotalGal { get; set; }
+
+        // km/h: km ÷ tiempo de conducción. null si no hubo conducción.
+        public decimal? VelocidadPromedioKmh { get; set; }
+
+        // % del tiempo de conducción con las RPM dentro del máximo (100 = sin exceso). null si no hubo conducción.
+        public decimal? BajoRpmMaxPct { get; set; }
+
+        // ralentí ÷ tiempo de conducción, en %. Puede pasar de 100. null si no hubo conducción.
+        public decimal? RalentiPct { get; set; }
     }
 
     // Un conductor que manejó el vehículo dentro del período.
