@@ -97,6 +97,73 @@ namespace VelsatBackendAPI.Controllers
             }
         }
 
+        // GET api/conduccioneficiente/excel?codusuario=movilbus&clasificarPor=vehiculos&vista=detallada&periodo=ayer
+        //
+        // Descarga el Excel de la pantalla. Mismos parámetros de período y filtros que /vehiculos y /conductores, más:
+        //   clasificarPor: vehiculos (por defecto) | conductores
+        //   vista: simplificada (por defecto) | detallada
+        // conductores solo aplica con clasificarPor=conductores.
+        [HttpGet("excel")]
+        public async Task<IActionResult> DescargarExcel(
+            [FromQuery] string codusuario, [FromQuery] string? periodo,
+            [FromQuery] string? desde, [FromQuery] string? hasta,
+            [FromQuery] string? placas, [FromQuery] string? conductores,
+            [FromQuery] string? clasificarPor, [FromQuery] string? vista, CancellationToken ct)
+        {
+            string clasificar = (clasificarPor ?? "vehiculos").Trim().ToLowerInvariant();
+            if (clasificar != "vehiculos" && clasificar != "conductores")
+            {
+                return BadRequest(new { mensaje = "clasificarPor debe ser vehiculos o conductores." });
+            }
+
+            string vistaElegida = (vista ?? "simplificada").Trim().ToLowerInvariant();
+            if (vistaElegida != "simplificada" && vistaElegida != "detallada")
+            {
+                return BadRequest(new { mensaje = "vista debe ser simplificada o detallada." });
+            }
+
+            var (cuenta, rango, error) = Validar(codusuario, periodo, desde, hasta);
+            if (error != null) return error;
+
+            try
+            {
+                var calculo = await _servicio.CalcularAsync(cuenta!, rango!, Lista(placas), ct);
+
+                List<ConduccionVehiculo>? vehiculos = null;
+                List<ConduccionConductorResumen>? lista = null;
+
+                if (clasificar == "vehiculos")
+                {
+                    vehiculos = ConduccionConsulta.PorVehiculo(calculo.Placas, calculo.Acumulados, calculo.Registrados, calculo.Config);
+                }
+                else
+                {
+                    lista = ConduccionConsulta.PorConductor(calculo.Acumulados, calculo.Registrados, calculo.Config);
+
+                    var filtro = Lista(conductores);
+                    if (filtro != null)
+                    {
+                        var codigos = new HashSet<string>(filtro.Select(c => c.Equals("ninguno", StringComparison.OrdinalIgnoreCase) ? "" : c),
+                            StringComparer.OrdinalIgnoreCase);
+                        lista = lista.Where(c => codigos.Contains(c.CodigoIbutton)).ToList();
+                    }
+                }
+
+                var bytes = await ConduccionExcel.GenerarAsync(clasificar, vistaElegida == "detallada", rango!, vehiculos, lista);
+                string nombre = $"conduccion_eficiente_{clasificar}_{rango!.Desde:yyyyMMdd}_{rango.Hasta:yyyyMMdd}.xlsx";
+
+                return File(bytes, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet", nombre);
+            }
+            catch (TraccarReporteException ex)
+            {
+                return StatusCode(502, new { mensaje = "No se pudieron obtener los eventos de Traccar.", error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { mensaje = "Error al generar el Excel.", error = ex.Message });
+            }
+        }
+
         // GET api/conduccioneficiente/configuracion?codusuario=movilbus
         // Puntos que descuenta cada evento por cada 100 km (se parte de 10), umbrales y km mínimos.
         // Si la cuenta nunca la configuró, devuelve los valores por defecto.
