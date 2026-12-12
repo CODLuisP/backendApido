@@ -56,22 +56,16 @@ namespace VelsatBackendAPI.Data.Repositories
                 };
             }
 
-            // La depuración diaria mueve a historicos, con un retraso de 7 días, el registro
-            // del día calendario correspondiente (hoy - 7). Todo lo posterior a ese día
-            // (los últimos 6 días hasta hoy) aún no ha sido migrado y sigue en eventdata.
-            DateTime diaLimite = DateTime.Now.Date.AddDays(-7);
-            int unixLimite = DateUnix(diaLimite.ToString("dd/MM/yyyy") + " 23:59");
-
             List<KilometrosRecorridos> lista;
 
-            // Siempre se consulta primero eventdata para todo el rango; si el rango toca la
-            // zona ya depurada se complementa con historicos. El máximo y mínimo de odómetro
+            // Se consultan siempre eventdata e historicos para todo el rango (sin umbral fijo de
+            // días, porque el retraso de la depuración varía). El máximo y mínimo de odómetro
             // se combinan por dispositivo (no se concatenan).
             lista = ConsultarEventDataKm(accountID, deviceID, resultadoDias.UnixFechaInicio, resultadoDias.UnixFechaFin);
 
-            if (resultadoDias.UnixFechaInicio <= unixLimite)
+            var datosHistoricos = ConsultarHistoricosKm(accountID, deviceID, resultadoDias.UnixFechaInicio, resultadoDias.UnixFechaFin);
+            if (datosHistoricos.Count > 0)
             {
-                var datosHistoricos = ConsultarHistoricosKm(accountID, deviceID, resultadoDias.UnixFechaInicio, Math.Min(resultadoDias.UnixFechaFin, unixLimite));
                 lista = CombinarKilometros(datosHistoricos, lista);
             }
 
@@ -163,16 +157,14 @@ namespace VelsatBackendAPI.Data.Repositories
                 };
             }
 
-            DateTime diaLimite = DateTime.Now.Date.AddDays(-7);
-            int unixLimite = DateUnix(diaLimite.ToString("dd/MM/yyyy") + " 23:59");
-
             List<KilometrosRecorridos> lista;
 
             lista = ConsultarEventDataKmAll(accountID, resultadoDias.UnixFechaInicio, resultadoDias.UnixFechaFin);
 
-            if (resultadoDias.UnixFechaInicio <= unixLimite)
+            // Siempre se complementa con historicos (sin umbral fijo de días).
+            var datosHistoricos = ConsultarHistoricosKmAll(accountID, resultadoDias.UnixFechaInicio, resultadoDias.UnixFechaFin);
+            if (datosHistoricos.Count > 0)
             {
-                var datosHistoricos = ConsultarHistoricosKmAll(accountID, resultadoDias.UnixFechaInicio, Math.Min(resultadoDias.UnixFechaFin, unixLimite));
                 lista = CombinarKilometros(datosHistoricos, lista);
             }
 

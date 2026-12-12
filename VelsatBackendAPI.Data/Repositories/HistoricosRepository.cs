@@ -68,28 +68,21 @@ namespace VelsatBackendAPI.Data.Repositories
                 };
             }
 
-            // La depuración diaria mueve a historicos, con un retraso de 7 días, el registro
-            // del día calendario correspondiente (hoy - 7). Todo lo posterior a ese día
-            // (los últimos 6 días hasta hoy) aún no ha sido migrado y sigue en eventdata.
-            DateTime diaLimite = DateTime.Now.Date.AddDays(-7);
-            int unixLimite = DateUnix(diaLimite.ToString("dd/MM/yyyy") + " 23:59");
-
             var datosReporting = new DatosReporting
             {
                 ListaTablas = new List<TablasReporting>()
             };
 
-            // Se consulta SIEMPRE primero eventdata para todo el rango: la depuración puede
-            // no haber movido aún los registros. Solo si el rango toca la zona ya depurada
-            // (<= unixLimite) se complementa con historicos, sin duplicar timestamps.
+            // Se consultan SIEMPRE ambas fuentes para todo el rango: eventdata (aún no depurado)
+            // e historicos (DB secundaria). No se usa un umbral fijo de días porque el retraso de
+            // la depuración varía; el catálogo 'historicos' indica qué tablas cubren el rango.
+            // Se evita duplicar timestamps presentes en ambas fuentes.
             var datosEventData = ConsultarEventData(accountID, deviceID, resultadoDias.UnixFechaInicio, resultadoDias.UnixFechaFin, speedClause, minSpeedKPH);
             datosReporting.ListaTablas.AddRange(datosEventData);
 
-            if (resultadoDias.UnixFechaInicio <= unixLimite)
+            var datosHistoricos = ConsultarHistoricos(accountID, deviceID, resultadoDias.UnixFechaInicio, resultadoDias.UnixFechaFin, speedClause, minSpeedKPH);
+            if (datosHistoricos.Count > 0)
             {
-                int finHistoricos = Math.Min(resultadoDias.UnixFechaFin, unixLimite);
-                var datosHistoricos = ConsultarHistoricos(accountID, deviceID, resultadoDias.UnixFechaInicio, finHistoricos, speedClause, minSpeedKPH);
-
                 var timestampsEventData = new HashSet<long>(datosEventData.Select(t => (long)t.Timestamp));
                 datosReporting.ListaTablas.AddRange(datosHistoricos.Where(t => !timestampsEventData.Contains((long)t.Timestamp)));
                 datosReporting.ListaTablas = datosReporting.ListaTablas.OrderBy(t => t.Timestamp).ToList();
@@ -255,12 +248,9 @@ namespace VelsatBackendAPI.Data.Repositories
 
                 datosReporting.ListaTablas.AddRange(datosEventData);
 
-                DateTime diaLimite = DateTime.Now.Date.AddDays(-7);
-                int unixLimite = DateUnix(diaLimite.ToString("dd/MM/yyyy") + " 23:59");
-
-                if (resultadoDias.UnixFechaInicio <= unixLimite)
+                // Siempre se complementa con historicos (sin umbral fijo de días).
                 {
-                    int finHistoricos = Math.Min(resultadoDias.UnixFechaFin, unixLimite);
+                    int finHistoricos = resultadoDias.UnixFechaFin;
 
                     const string sql = "SELECT tabla FROM historicos WHERE timeini <= @FechafinUnix AND timefin >= @FechainiUnix";
 
