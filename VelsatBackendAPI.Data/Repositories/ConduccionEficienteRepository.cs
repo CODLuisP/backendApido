@@ -25,6 +25,10 @@ namespace VelsatBackendAPI.Data.Repositories
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io89')) AS UNSIGNED) AS NivelTanque,
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io85')) AS UNSIGNED) AS Rpm";
 
+        private const string ColumnasIgnicion = @"`timestamp` AS Timestamp, ignition AS Ignicion, speedKPH AS SpeedKph,
+            latitude AS Latitude, longitude AS Longitude,
+            CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io85')) AS UNSIGNED) AS Rpm";
+
         private readonly IDbConnection _defaultConnection;
         private readonly IDbConnection _secondConnection;
         private readonly IDbTransaction? _defaultTransaction;
@@ -57,6 +61,19 @@ namespace VelsatBackendAPI.Data.Repositories
                 .GroupBy(r => (r.Placa, r.Timestamp))
                 .Select(g => g.First())
                 .OrderBy(r => r.Placa).ThenBy(r => r.Timestamp)
+                .ToList();
+        }
+
+        public async Task<List<RegistroIgnicion>> GetRegistrosIgnicion(
+            string codusuario, string placa, long desdeUnix, long hastaUnix)
+        {
+            var registros = await Consultar<RegistroIgnicion>(
+                ColumnasIgnicion, "deviceID = @Placa", new { Placa = placa }, codusuario, desdeUnix, hastaUnix);
+
+            return registros
+                .GroupBy(r => r.Timestamp)
+                .Select(g => g.First())
+                .OrderBy(r => r.Timestamp)
                 .ToList();
         }
 

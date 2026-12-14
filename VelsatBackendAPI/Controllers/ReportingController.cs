@@ -43,6 +43,52 @@ namespace VelsatBackendAPI.Controllers
 
         }
 
+        // Reporte de ignición: un punto por cada registro del equipo, más los periodos continuos encendido /
+        // apagado / sin dato y un resumen. Fechas en hora de Perú, ej. 2026-12-08T07:00. Máximo 15 días.
+        [HttpGet("ignicion/{fechaini}/{fechafin}/{deviceID}/{accountID}")]
+        public async Task<IActionResult> GetIgnicion(string fechaini, string fechafin, string deviceID, string accountID)
+        {
+            if (!DateTime.TryParse(System.Net.WebUtility.UrlDecode(fechaini), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var desde) ||
+                !DateTime.TryParse(System.Net.WebUtility.UrlDecode(fechafin), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var hasta))
+            {
+                return BadRequest(new { mensaje = "Las fechas no son válidas (ej. 2026-12-08T07:00)." });
+            }
+
+            if (hasta < desde)
+            {
+                return BadRequest(new { mensaje = "La fecha final no puede ser anterior a la inicial." });
+            }
+
+            if ((hasta - desde).TotalDays > 15)
+            {
+                return Ok(new VelsatBackendAPI.Model.Telemetria.IgnicionReporte
+                {
+                    Mensaje = "La diferencia entre las fechas es mayor a 15 días; seleccione otras fechas"
+                });
+            }
+
+            try
+            {
+                var peru = TimeSpan.FromHours(-5);
+                long desdeUnix = new DateTimeOffset(DateTime.SpecifyKind(desde, DateTimeKind.Unspecified), peru).ToUnixTimeSeconds();
+                long hastaUnix = new DateTimeOffset(DateTime.SpecifyKind(hasta, DateTimeKind.Unspecified), peru).ToUnixTimeSeconds();
+
+                var registros = await _readOnlyUow.ConduccionEficienteRepository.GetRegistrosIgnicion(accountID, deviceID, desdeUnix, hastaUnix);
+                var reporte = IgnicionCalculador.Calcular(registros);
+
+                if (reporte.Puntos.Count == 0)
+                {
+                    reporte.Mensaje = "No se encontró datos disponible en el rango de fechas ingresado";
+                }
+
+                return Ok(reporte);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error al obtener el reporte de ignición", error = ex.Message });
+            }
+        }
+
         // Reporte general de combustible: un punto por cada registro del equipo (minuto a minuto o segundo a
         // segundo, según como reporte la unidad), pensado para graficar. Fechas en hora de Perú, ej. 2026-12-08T07:00.
         // Por punto: contador de combustible (io83), litros del tramo, litros acumulados desde el inicio del

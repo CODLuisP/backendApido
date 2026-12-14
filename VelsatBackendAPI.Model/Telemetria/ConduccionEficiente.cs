@@ -243,4 +243,64 @@ namespace VelsatBackendAPI.Model.Telemetria
         public CombustibleResumen Resumen { get; set; } = new();
         public List<CombustiblePunto> Puntos { get; set; } = new();
     }
+
+    // Un registro con lo necesario para el reporte de ignición.
+    public class RegistroIgnicion
+    {
+        public long Timestamp { get; set; }           // Unix, UTC
+        public bool? Ignicion { get; set; }           // columna ignition
+        public double? SpeedKph { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+        public long? Rpm { get; set; }                // io85
+    }
+
+    // Un punto del gráfico: uno por registro del equipo.
+    public class IgnicionPunto
+    {
+        public int Item { get; set; }
+        public string Fecha { get; set; } = "";       // dd/MM/yyyy, hora de Perú
+        public string Hora { get; set; } = "";        // HH:mm:ss, hora de Perú
+        public long Timestamp { get; set; }           // Unix, UTC
+
+        // 1 = encendido, 0 = apagado, null = el equipo no envió el dato.
+        public int? Ignicion { get; set; }
+        public double? SpeedKph { get; set; }
+        public int? Rpm { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+    }
+
+    // Tramo continuo en un mismo estado, para pintar la línea de tiempo y la tabla.
+    public class IgnicionPeriodo
+    {
+        public string Estado { get; set; } = "";      // "encendido", "apagado" o "sin_dato"
+        public string Desde { get; set; } = "";       // dd/MM/yyyy HH:mm:ss, hora de Perú
+        public string Hasta { get; set; } = "";
+        public long DesdeUnix { get; set; }
+        public long HastaUnix { get; set; }
+        public long DuracionSeg { get; set; }
+    }
+
+    public class IgnicionResumen
+    {
+        public int Registros { get; set; }
+        public long EncendidoSeg { get; set; }
+        public long ApagadoSeg { get; set; }
+        public long SinDatoSeg { get; set; }
+
+        // Encendido, detenido (menos de 2 km/h) y con RPM mayor que 0. Incluido en EncendidoSeg.
+        public long RalentiSeg { get; set; }
+
+        // Cuántas veces pasó de apagado a encendido dentro del rango.
+        public int VecesEncendido { get; set; }
+    }
+
+    public class IgnicionReporte
+    {
+        public string? Mensaje { get; set; }
+        public IgnicionResumen Resumen { get; set; } = new();
+        public List<IgnicionPeriodo> Periodos { get; set; } = new();
+        public List<IgnicionPunto> Puntos { get; set; } = new();
+    }
 }
