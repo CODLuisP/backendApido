@@ -29,6 +29,11 @@ namespace VelsatBackendAPI.Data.Repositories
             latitude AS Latitude, longitude AS Longitude,
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io85')) AS UNSIGNED) AS Rpm";
 
+        private const string ColumnasViaje = @"`timestamp` AS Timestamp, speedKPH AS SpeedKph, latitude AS Latitude, longitude AS Longitude,
+            address AS Address, odometerKM AS OdometroGpsKm,
+            CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io87')) AS UNSIGNED) AS Odometro,
+            JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.driverUniqueId')) AS Conductor";
+
         private readonly IDbConnection _defaultConnection;
         private readonly IDbConnection _secondConnection;
         private readonly IDbTransaction? _defaultTransaction;
@@ -69,6 +74,19 @@ namespace VelsatBackendAPI.Data.Repositories
         {
             var registros = await Consultar<RegistroIgnicion>(
                 ColumnasIgnicion, "deviceID = @Placa", new { Placa = placa }, codusuario, desdeUnix, hastaUnix);
+
+            return registros
+                .GroupBy(r => r.Timestamp)
+                .Select(g => g.First())
+                .OrderBy(r => r.Timestamp)
+                .ToList();
+        }
+
+        public async Task<List<RegistroViaje>> GetRegistrosViaje(
+            string codusuario, string placa, long desdeUnix, long hastaUnix)
+        {
+            var registros = await Consultar<RegistroViaje>(
+                ColumnasViaje, "deviceID = @Placa", new { Placa = placa }, codusuario, desdeUnix, hastaUnix);
 
             return registros
                 .GroupBy(r => r.Timestamp)

@@ -43,6 +43,64 @@ namespace VelsatBackendAPI.Controllers
 
         }
 
+        // Viajes de una unidad, armados por movimiento (la ignición aún no está conectada). Un viaje termina
+        // cuando la unidad lleva detenida más de 5 minutos o cambia el conductor. Fechas en hora de Perú,
+        // ej. 2026-12-08T00:00. Máximo 15 días.
+        [HttpGet("viajes/{fechaini}/{fechafin}/{deviceID}/{accountID}")]
+        public async Task<IActionResult> GetViajes(string fechaini, string fechafin, string deviceID, string accountID)
+        {
+            if (!DateTime.TryParse(System.Net.WebUtility.UrlDecode(fechaini), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var desde) ||
+                !DateTime.TryParse(System.Net.WebUtility.UrlDecode(fechafin), System.Globalization.CultureInfo.InvariantCulture, System.Globalization.DateTimeStyles.None, out var hasta))
+            {
+                return BadRequest(new { mensaje = "Las fechas no son válidas (ej. 2026-12-08T00:00)." });
+            }
+
+            if (hasta < desde)
+            {
+                return BadRequest(new { mensaje = "La fecha final no puede ser anterior a la inicial." });
+            }
+
+            if ((hasta - desde).TotalDays > 15)
+            {
+                return Ok(new VelsatBackendAPI.Model.Telemetria.ViajesReporte
+                {
+                    Mensaje = "La diferencia entre las fechas es mayor a 15 días; seleccione otras fechas"
+                });
+            }
+
+            try
+            {
+                var peru = TimeSpan.FromHours(-5);
+                long desdeUnix = new DateTimeOffset(DateTime.SpecifyKind(desde, DateTimeKind.Unspecified), peru).ToUnixTimeSeconds();
+                long hastaUnix = new DateTimeOffset(DateTime.SpecifyKind(hasta, DateTimeKind.Unspecified), peru).ToUnixTimeSeconds();
+
+                // Se lee un margen antes y después para que salgan completos los viajes que cruzan el rango.
+                var repo = _readOnlyUow.ConduccionEficienteRepository;
+                var registros = await repo.GetRegistrosViaje(accountID, deviceID,
+                    desdeUnix - ViajesCalculador.MargenSegundos, hastaUnix + ViajesCalculador.MargenSegundos);
+
+                var geocercas = (await _readOnlyUow.GeocercasRepository.GetByAccount(accountID)).ToList();
+
+                var codigos = registros.Select(r => ConduccionCalculador.Codigo(r.Conductor))
+                    .Where(c => c != ConduccionCalculador.SinConductor).Distinct().ToList();
+                var registrados = (await repo.GetConductores(accountID, codigos))
+                    .ToDictionary(c => c.CodigoIbutton, StringComparer.OrdinalIgnoreCase);
+
+                var reporte = ViajesCalculador.Calcular(registros, geocercas, registrados, desdeUnix, hastaUnix);
+
+                if (reporte.Viajes.Count == 0)
+                {
+                    reporte.Mensaje = "No se encontró datos disponible en el rango de fechas ingresado";
+                }
+
+                return Ok(reporte);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error al obtener los viajes", error = ex.Message });
+            }
+        }
+
         // Reporte de ignición: un punto por cada registro del equipo, más los periodos continuos encendido /
         // apagado / sin dato y un resumen. Fechas en hora de Perú, ej. 2026-12-08T07:00. Máximo 15 días.
         [HttpGet("ignicion/{fechaini}/{fechafin}/{deviceID}/{accountID}")]

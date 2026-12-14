@@ -303,4 +303,61 @@ namespace VelsatBackendAPI.Model.Telemetria
         public List<IgnicionPeriodo> Periodos { get; set; } = new();
         public List<IgnicionPunto> Puntos { get; set; } = new();
     }
+
+    // Un registro con lo necesario para armar los viajes.
+    public class RegistroViaje
+    {
+        public long Timestamp { get; set; }           // Unix, UTC
+        public double? SpeedKph { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+        public string? Address { get; set; }
+        public double? OdometroGpsKm { get; set; }    // columna odometerKM
+        public long? Odometro { get; set; }           // io87, odómetro del tablero (CAN), en metros
+        public string? Conductor { get; set; }        // attributes.driverUniqueId
+    }
+
+    public class Viaje
+    {
+        public int Item { get; set; }
+
+        public string HoraSalida { get; set; } = "";      // dd/MM/yyyy HH:mm:ss, hora de Perú
+        public long SalidaUnix { get; set; }
+        public string? Salida { get; set; }               // geocerca o, si no está en ninguna, dirección
+        public double? SalidaLat { get; set; }
+        public double? SalidaLon { get; set; }
+
+        public string HoraLlegada { get; set; } = "";
+        public long LlegadaUnix { get; set; }
+        public string? Llegada { get; set; }
+        public double? LlegadaLat { get; set; }
+        public double? LlegadaLon { get; set; }
+
+        public string? Conductor { get; set; }            // nombre, o el código si no está registrado; null = ninguno
+        public string CodigoIbutton { get; set; } = "";
+
+        public decimal Kilometraje { get; set; }          // CANbus; si no hay dato, GPS
+        public long DuracionSeg { get; set; }
+        public long? ParadaSeg { get; set; }              // hasta la siguiente salida; null en el último viaje
+        public decimal? KilometrosAlLlegar { get; set; }  // lectura del odómetro del tablero, en km
+        public decimal? KilometrajeCanbus { get; set; }
+        public decimal? KilometrajeGps { get; set; }
+    }
+
+    public class ViajesTotales
+    {
+        public int Viajes { get; set; }
+        public decimal Kilometraje { get; set; }
+        public decimal KilometrajeCanbus { get; set; }
+        public decimal KilometrajeGps { get; set; }
+        public long DuracionSeg { get; set; }
+        public long ParadaSeg { get; set; }
+    }
+
+    public class ViajesReporte
+    {
+        public string? Mensaje { get; set; }
+        public ViajesTotales Totales { get; set; } = new();
+        public List<Viaje> Viajes { get; set; } = new();
+    }
 }
