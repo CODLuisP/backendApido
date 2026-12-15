@@ -14,8 +14,8 @@ namespace VelsatBackendAPI.Data.Services
         public const int MaxSegundosDetenido = 300;
         public const int MargenSegundos = 12 * 3600;
 
-        // Menos desplazamiento que esto se considera ruido del GPS con la unidad estacionada.
-        private const double MinKmViaje = 0.1;
+        // Menos desplazamiento que esto es una maniobra (o ruido del GPS), no un viaje. Mismo mínimo que usa Traccar.
+        private const double MinKmViaje = 0.5;
 
         // Para tomar el punto de salida o llegada del registro detenido vecino.
         private const int MaxSegundosVecino = 120;
