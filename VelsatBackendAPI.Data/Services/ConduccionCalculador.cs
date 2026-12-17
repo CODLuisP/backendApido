@@ -35,7 +35,8 @@ namespace VelsatBackendAPI.Data.Services
             IReadOnlyList<RegistroConduccion> registros,
             IReadOnlyList<TraccarEvento> eventos,
             double? limiteVelocidadNudos,
-            ConduccionConfig config)
+            ConduccionConfig config,
+            List<EventoConduccion>? eventosSalida = null)
         {
             var filas = new Dictionary<string, ConduccionAcumulado>();
             var metros = new Dictionary<string, double>();
@@ -167,6 +168,27 @@ namespace VelsatBackendAPI.Data.Services
                     case "deviceOverspeed": fila.Excesos++; break;
                     default: fila.OtrasAlarmas++; break;   // "alarm:<tipo>"
                 }
+
+                eventosSalida?.Add(new EventoConduccion
+                {
+                    Placa = placa,
+                    Tipo = tipo switch
+                    {
+                        "hardBraking" => "frenada",
+                        "hardAcceleration" => "aceleracion",
+                        "hardCornering" => "giro",
+                        "deviceOverspeed" => "exceso",
+                        _ => "alarma"
+                    },
+                    Alarma = tipo.StartsWith("alarm:") ? tipo["alarm:".Length..] : null,
+                    Alta = alta && tipo is "hardBraking" or "hardAcceleration",
+                    HoraUnix = t,
+                    Hora = DateTimeOffset.FromUnixTimeSeconds(t).ToOffset(TimeSpan.FromHours(-5)).ToString("dd/MM/yyyy HH:mm:ss"),
+                    Latitud = cercano?.Latitude,
+                    Longitud = cercano?.Longitude,
+                    VelocidadKmh = cercano?.SpeedKph is { } vel ? Math.Round(vel, 1) : null,
+                    CodigoIbutton = fila.CodigoIbutton
+                });
             }
 
             return filas.Values

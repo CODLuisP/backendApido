@@ -153,6 +153,8 @@ namespace VelsatBackendAPI.Model.Telemetria
         public string Placa { get; set; } = "";
         public long Timestamp { get; set; }           // Unix, UTC
         public double? SpeedKph { get; set; }         // velocidad GPS
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
         public long? Odometro { get; set; }           // io87, odómetro del tablero (CAN), en metros
         public bool? Ignicion { get; set; }
         public long? Combustible { get; set; }        // io83, litros x 10
@@ -359,5 +361,41 @@ namespace VelsatBackendAPI.Model.Telemetria
         public string? Mensaje { get; set; }
         public ViajesTotales Totales { get; set; } = new();
         public List<Viaje> Viajes { get; set; } = new();
+    }
+
+    // Un evento que descuenta puntos (o suma en alarmas), con el lugar donde ocurrió.
+    public class EventoConduccion
+    {
+        public string Placa { get; set; } = "";
+
+        // frenada | aceleracion | giro | exceso | alarma
+        public string Tipo { get; set; } = "";
+
+        // Solo en tipo "alarma": la alarma del equipo (ej. powerCut, sos).
+        public string? Alarma { get; set; }
+
+        // Frenada o aceleración a velocidad alta (la misma regla que separa "alta" y "baja" en los totales).
+        public bool Alta { get; set; }
+
+        public string Hora { get; set; } = "";        // dd/MM/yyyy HH:mm:ss, hora de Perú
+        public long HoraUnix { get; set; }
+
+        // null si no hay un registro de posición a menos de 60 s del evento.
+        public double? Latitud { get; set; }
+        public double? Longitud { get; set; }
+        public double? VelocidadKmh { get; set; }
+
+        public string CodigoIbutton { get; set; } = "";
+        public int? ConductorId { get; set; }
+        public string? Conductor { get; set; }        // nombre; null si no hay conductor o no está registrado
+        public bool ConductorRegistrado { get; set; }
+    }
+
+    public class ConduccionEventosResponse
+    {
+        public PeriodoConduccion Periodo { get; set; } = new();
+        public int Total { get; set; }
+        public int SinUbicacion { get; set; }         // eventos que no se pueden dibujar en el mapa
+        public List<EventoConduccion> Eventos { get; set; } = new();
     }
 }

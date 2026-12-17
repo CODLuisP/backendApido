@@ -67,6 +67,34 @@ namespace VelsatBackendAPI.Data.Services
                 .ToList();
         }
 
+        // Completa el conductor de cada evento y aplica los filtros opcionales.
+        // conductores: códigos iButton ("" = sin conductor). tipos: frenada, aceleracion, giro, exceso, alarma.
+        public static List<EventoConduccion> Eventos(
+            IReadOnlyList<EventoConduccion> eventos,
+            IReadOnlyDictionary<string, ConductorRegistrado> registrados,
+            ISet<string>? conductores, ISet<string>? tipos)
+        {
+            var lista = new List<EventoConduccion>();
+
+            foreach (var e in eventos)
+            {
+                if (conductores != null && !conductores.Contains(e.CodigoIbutton)) continue;
+                if (tipos != null && !tipos.Contains(e.Tipo)) continue;
+
+                if (e.CodigoIbutton != "")
+                {
+                    var c = Conductor(e.CodigoIbutton, registrados);
+                    e.ConductorId = c.Id;
+                    e.Conductor = c.Nombre;
+                    e.ConductorRegistrado = c.Registrado;
+                }
+
+                lista.Add(e);
+            }
+
+            return lista;
+        }
+
         // Puntos 0 a 10: se suman eventos y km del período y recién entonces se calcula (nunca promediar días).
         // Se parte de 10 y cada evento descuenta sus puntos por cada 100 km recorridos.
         public static decimal? Puntos(

@@ -97,6 +97,56 @@ namespace VelsatBackendAPI.Controllers
             }
         }
 
+        // GET api/conduccioneficiente/eventos?codusuario=movilbus&periodo=ultimos_7_dias&placas=2159&conductores=42706803
+        //
+        // Los eventos que forman el puntaje (frenadas, aceleraciones, giros, excesos de velocidad y otras
+        // alarmas), uno por uno, con la hora y las coordenadas donde ocurrieron, para dibujarlos en el mapa.
+        // Mismos parámetros de período y filtros que /vehiculos y /conductores, más:
+        //   tipos (opcional): frenada, aceleracion, giro, exceso, alarma, separados por comas.
+        // conductores: códigos iButton ("ninguno" = eventos sin conductor). Cada evento trae su conductor.
+        [HttpGet("eventos")]
+        public async Task<IActionResult> GetEventos(
+            [FromQuery] string codusuario, [FromQuery] string? periodo,
+            [FromQuery] string? desde, [FromQuery] string? hasta,
+            [FromQuery] string? placas, [FromQuery] string? conductores, [FromQuery] string? tipos, CancellationToken ct)
+        {
+            var (cuenta, rango, error) = Validar(codusuario, periodo, desde, hasta);
+            if (error != null) return error;
+
+            var tiposValidos = new HashSet<string> { "frenada", "aceleracion", "giro", "exceso", "alarma" };
+            var tiposFiltro = Lista(tipos)?.Select(t => t.ToLowerInvariant()).ToHashSet();
+            if (tiposFiltro != null && !tiposFiltro.IsSubsetOf(tiposValidos))
+            {
+                return BadRequest(new { mensaje = "tipos solo admite: frenada, aceleracion, giro, exceso, alarma." });
+            }
+
+            var codigosFiltro = Lista(conductores)?
+                .Select(c => c.Equals("ninguno", StringComparison.OrdinalIgnoreCase) ? "" : c.ToUpperInvariant())
+                .ToHashSet();
+
+            try
+            {
+                var calculo = await _servicio.CalcularAsync(cuenta!, rango!, Lista(placas), ct);
+                var eventos = ConduccionConsulta.Eventos(calculo.Eventos, calculo.Registrados, codigosFiltro, tiposFiltro);
+
+                return Ok(new ConduccionEventosResponse
+                {
+                    Periodo = rango!,
+                    Total = eventos.Count,
+                    SinUbicacion = eventos.Count(e => e.Latitud == null || e.Longitud == null),
+                    Eventos = eventos
+                });
+            }
+            catch (TraccarReporteException ex)
+            {
+                return StatusCode(502, new { mensaje = "No se pudieron obtener los eventos de Traccar.", error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { mensaje = "Error al obtener los eventos.", error = ex.Message });
+            }
+        }
+
         // GET api/conduccioneficiente/excel?codusuario=movilbus&clasificarPor=vehiculos&vista=detallada&periodo=ayer
         //
         // Descarga el Excel de la pantalla. Mismos parámetros de período y filtros que /vehiculos y /conductores, más:

@@ -14,6 +14,7 @@ namespace VelsatBackendAPI.Data.Repositories
 
         // Odómetro (io87), combustible (io83) y RPM (io85) se leen siempre de attributes: las columnas io* no se llenan.
         private const string Columnas = @"deviceID AS Placa, `timestamp` AS Timestamp, speedKPH AS SpeedKph, ignition AS Ignicion,
+            latitude AS Latitude, longitude AS Longitude,
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io87')) AS UNSIGNED) AS Odometro,
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io83')) AS UNSIGNED) AS Combustible,
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io85')) AS UNSIGNED) AS Rpm,

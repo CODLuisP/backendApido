@@ -8,7 +8,8 @@ namespace VelsatBackendAPI.Data.Services
         List<string> Placas,
         List<ConduccionAcumulado> Acumulados,
         Dictionary<string, ConductorRegistrado> Registrados,
-        ConduccionConfig Config);
+        ConduccionConfig Config,
+        List<EventoConduccion> Eventos);
 
     public interface IConduccionEficienteService
     {
@@ -49,7 +50,7 @@ namespace VelsatBackendAPI.Data.Services
 
             if (elegidas.Count == 0)
             {
-                return new ConduccionCalculo(elegidas, new(), new(StringComparer.OrdinalIgnoreCase), config);
+                return new ConduccionCalculo(elegidas, new(), new(StringComparer.OrdinalIgnoreCase), config, new());
             }
 
             var registros = await repo.GetRegistros(codusuario, elegidas, periodo.DesdeUnix, periodo.HastaUnix);
@@ -74,6 +75,7 @@ namespace VelsatBackendAPI.Data.Services
 
             var registrosPorPlaca = registros.ToLookup(r => Normalizar(r.Placa));
             var acumulados = new List<ConduccionAcumulado>();
+            var eventosConduccion = new List<EventoConduccion>();
 
             foreach (var placa in elegidas)
             {
@@ -84,14 +86,16 @@ namespace VelsatBackendAPI.Data.Services
                     registrosPorPlaca[Normalizar(placa)].ToList(),
                     eq == null ? new List<TraccarEvento>() : eventos[eq.Id].ToList(),
                     eq?.Attributes?.SpeedLimit,
-                    config));
+                    config,
+                    eventosConduccion));
             }
 
             var codigos = acumulados.Select(a => a.CodigoIbutton).Where(c => c != "").Distinct().ToList();
             var registrados = (await repo.GetConductores(codusuario, codigos))
                 .ToDictionary(c => c.CodigoIbutton, StringComparer.OrdinalIgnoreCase);
 
-            return new ConduccionCalculo(elegidas, acumulados, registrados, config);
+            return new ConduccionCalculo(elegidas, acumulados, registrados, config,
+                eventosConduccion.OrderBy(e => e.HoraUnix).ToList());
         }
 
         private static string Normalizar(string? texto) => (texto ?? "").Trim().ToUpperInvariant();
