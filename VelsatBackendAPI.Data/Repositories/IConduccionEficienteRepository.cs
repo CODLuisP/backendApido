@@ -20,6 +20,12 @@ namespace VelsatBackendAPI.Data.Repositories
         Task<List<RegistroIgnicion>> GetRegistrosIgnicion(string codusuario, string placa, long desdeUnix, long hastaUnix);
 
         // Registros de una placa con lo necesario para armar viajes (eventdata y tablas depuradas).
+        // true si la placa es un equipo de la cuenta (tenga o no telemetría).
+        Task<bool> PlacaEsDeCuenta(string codusuario, string placa);
+
+        // Posiciones de una placa (eventdata y tablas depuradas), para ubicar eventos de Traccar.
+        Task<List<RegistroPosicion>> GetRegistrosPosicion(string codusuario, string placa, long desdeUnix, long hastaUnix);
+
         Task<List<RegistroViaje>> GetRegistrosViaje(string codusuario, string placa, long desdeUnix, long hastaUnix);
 
         // Conductores registrados con esos iButton.

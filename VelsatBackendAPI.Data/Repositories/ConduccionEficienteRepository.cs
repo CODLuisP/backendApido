@@ -30,6 +30,9 @@ namespace VelsatBackendAPI.Data.Repositories
             latitude AS Latitude, longitude AS Longitude,
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io85')) AS UNSIGNED) AS Rpm";
 
+        private const string ColumnasPosicion = @"`timestamp` AS Timestamp, speedKPH AS SpeedKph,
+            latitude AS Latitude, longitude AS Longitude, address AS Address";
+
         private const string ColumnasViaje = @"`timestamp` AS Timestamp, speedKPH AS SpeedKph, latitude AS Latitude, longitude AS Longitude,
             address AS Address, odometerKM AS OdometroGpsKm,
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io87')) AS UNSIGNED) AS Odometro,
@@ -75,6 +78,24 @@ namespace VelsatBackendAPI.Data.Repositories
         {
             var registros = await Consultar<RegistroIgnicion>(
                 ColumnasIgnicion, "deviceID = @Placa", new { Placa = placa }, codusuario, desdeUnix, hastaUnix);
+
+            return registros
+                .GroupBy(r => r.Timestamp)
+                .Select(g => g.First())
+                .OrderBy(r => r.Timestamp)
+                .ToList();
+        }
+
+        public async Task<bool> PlacaEsDeCuenta(string codusuario, string placa) =>
+            await _defaultConnection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(1) FROM device WHERE accountID = @Codusuario AND deviceID = @Placa",
+                new { Codusuario = codusuario, Placa = placa }, transaction: _defaultTransaction) > 0;
+
+        public async Task<List<RegistroPosicion>> GetRegistrosPosicion(
+            string codusuario, string placa, long desdeUnix, long hastaUnix)
+        {
+            var registros = await Consultar<RegistroPosicion>(
+                ColumnasPosicion, "deviceID = @Placa", new { Placa = placa }, codusuario, desdeUnix, hastaUnix);
 
             return registros
                 .GroupBy(r => r.Timestamp)

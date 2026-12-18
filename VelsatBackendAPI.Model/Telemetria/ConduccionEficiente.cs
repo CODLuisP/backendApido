@@ -398,4 +398,38 @@ namespace VelsatBackendAPI.Model.Telemetria
         public int SinUbicacion { get; set; }         // eventos que no se pueden dibujar en el mapa
         public List<EventoConduccion> Eventos { get; set; } = new();
     }
+
+    // Un registro de posición para ubicar eventos de Traccar.
+    public class RegistroPosicion
+    {
+        public long Timestamp { get; set; }           // Unix, UTC
+        public double? SpeedKph { get; set; }
+        public double? Latitude { get; set; }
+        public double? Longitude { get; set; }
+        public string? Address { get; set; }
+    }
+
+    public class PosicionEventoEntrada
+    {
+        public long? PositionId { get; set; }
+        public string? Hora { get; set; }             // eventTime, ISO en UTC
+    }
+
+    public class PosicionesEventosSolicitud
+    {
+        public string? Codusuario { get; set; }
+        public string? Placa { get; set; }
+        public List<PosicionEventoEntrada>? Eventos { get; set; }
+    }
+
+    public class PosicionEventoRespuesta
+    {
+        public long? PositionId { get; set; }
+        public string? Hora { get; set; }
+        public double? Latitud { get; set; }
+        public double? Longitud { get; set; }
+        public double? VelocidadKmh { get; set; }
+        public string? Direccion { get; set; }
+        public int? DiferenciaSeg { get; set; }       // segundos entre el evento y el registro encontrado
+    }
 }
