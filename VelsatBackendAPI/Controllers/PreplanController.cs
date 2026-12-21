@@ -1964,7 +1964,7 @@ namespace VelsatBackendAPI.Controllers
         }
 
 
-        // ===== Servicios de la app por empresa (los que se marcan en cada conductor) =====
+        // ===== Tipos de servicio de la app por empresa (los que se marcan en cada conductor) =====
 
         public class ServicioEmpresaRequest
         {
@@ -1986,7 +1986,7 @@ namespace VelsatBackendAPI.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "Error al obtener los servicios", error = ex.Message });
+                return StatusCode(500, new { message = "Error al obtener los tipos de servicio", error = ex.Message });
             }
         }
 
@@ -1997,23 +1997,23 @@ namespace VelsatBackendAPI.Controllers
             var etiqueta = request?.Etiqueta?.Trim();
 
             if (string.IsNullOrWhiteSpace(usuario) || modulo == null || !ServiciosConductor.Validos.Contains(modulo))
-                return BadRequest(new { message = "El servicio debe ser conductor, turismo o rutas." });
+                return BadRequest(new { message = "El tipo de servicio debe ser conductor, turismo o rutas." });
             if (string.IsNullOrWhiteSpace(etiqueta) || etiqueta.Length > 60)
-                return BadRequest(new { message = "El nombre del servicio es obligatorio (máximo 60 caracteres)." });
+                return BadRequest(new { message = "El nombre del tipo de servicio es obligatorio (máximo 60 caracteres)." });
 
             try
             {
                 var id = await _uow.PreplanRepository.CrearServicioEmpresaAsync(usuario, modulo, etiqueta);
                 _uow.SaveChanges();
-                return Ok(new { id, message = "Servicio creado" });
+                return Ok(new { id, message = "Tipo de servicio creado" });
             }
             catch (MySql.Data.MySqlClient.MySqlException ex) when (ex.Number == 1062)
             {
-                return Conflict(new { message = "Tu empresa ya tiene ese servicio." });
+                return Conflict(new { message = "Tu empresa ya tiene ese tipo de servicio." });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "Error al crear el servicio", error = ex.Message });
+                return StatusCode(500, new { message = "Error al crear el tipo de servicio", error = ex.Message });
             }
         }
 
@@ -2031,7 +2031,7 @@ namespace VelsatBackendAPI.Controllers
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "Error al crear los servicios", error = ex.Message });
+                return StatusCode(500, new { message = "Error al crear los tipos de servicio", error = ex.Message });
             }
         }
 
@@ -2040,17 +2040,17 @@ namespace VelsatBackendAPI.Controllers
         {
             var etiqueta = request?.Etiqueta?.Trim();
             if (string.IsNullOrWhiteSpace(etiqueta) || etiqueta.Length > 60)
-                return BadRequest(new { message = "El nombre del servicio es obligatorio (máximo 60 caracteres)." });
+                return BadRequest(new { message = "El nombre del tipo de servicio es obligatorio (máximo 60 caracteres)." });
 
             try
             {
                 var filas = await _uow.PreplanRepository.ActualizarServicioEmpresaAsync(id, etiqueta, request!.Activo);
                 _uow.SaveChanges();
-                return filas == 0 ? NotFound(new { message = "Servicio no encontrado." }) : Ok(new { message = "Servicio actualizado" });
+                return filas == 0 ? NotFound(new { message = "Tipo de servicio no encontrado." }) : Ok(new { message = "Tipo de servicio actualizado" });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "Error al actualizar el servicio", error = ex.Message });
+                return StatusCode(500, new { message = "Error al actualizar el tipo de servicio", error = ex.Message });
             }
         }
 
@@ -2063,13 +2063,13 @@ namespace VelsatBackendAPI.Controllers
                 _uow.SaveChanges();
 
                 if (resultado == -1)
-                    return Conflict(new { message = "Hay conductores con este servicio marcado. Quítaselo primero o desactívalo." });
+                    return Conflict(new { message = "Hay conductores con este tipo de servicio marcado. Quítaselo primero o desactívalo." });
 
-                return resultado == 0 ? NotFound(new { message = "Servicio no encontrado." }) : Ok(new { message = "Servicio eliminado" });
+                return resultado == 0 ? NotFound(new { message = "Tipo de servicio no encontrado." }) : Ok(new { message = "Tipo de servicio eliminado" });
             }
             catch (Exception ex)
             {
-                return StatusCode(500, new { message = "Error al eliminar el servicio", error = ex.Message });
+                return StatusCode(500, new { message = "Error al eliminar el tipo de servicio", error = ex.Message });
             }
         }
 

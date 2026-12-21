@@ -3211,7 +3211,7 @@ namespace VelsatBackendAPI.Data.Repositories
             {
                 var marcados = conductor.Modulos;
                 if (marcados.Count == 0)
-                    return (400, "Marca al menos un servicio para el conductor.");
+                    return (400, "Marca al menos un tipo de servicio para el conductor.");
 
                 var empresa = usuario;
                 if (string.IsNullOrWhiteSpace(empresa) && conductor.Codigo > 0)
@@ -3247,7 +3247,7 @@ namespace VelsatBackendAPI.Data.Repositories
 
                 var noPermitido = marcados.FirstOrDefault(m => !habilitados.Contains(m));
                 if (noPermitido != null)
-                    return (400, $"El servicio '{ServiciosConductor.EtiquetaPredeterminada(noPermitido)}' no está habilitado para tu empresa.");
+                    return (400, $"El tipo de servicio '{ServiciosConductor.EtiquetaPredeterminada(noPermitido)}' no está habilitado para tu empresa.");
             }
 
             return (0, null);
