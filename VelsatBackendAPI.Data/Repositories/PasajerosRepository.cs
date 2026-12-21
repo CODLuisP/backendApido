@@ -73,7 +73,7 @@ namespace VelsatBackendAPI.Data.Repositories
 
             const string sqlDos = @"
                 INSERT INTO servermobile(loginusu, servidor, tipo) 
-                VALUES (@Loginusu, 'https://do.velsat.pe:2053', 'p')";
+                VALUES (@Loginusu, 'https://do.velsat.pe:2053', 'pasajero')";
 
             const string sqlTres = @"
                 INSERT INTO lugarcliente(codcli, direccion, distrito, wy, wx, estado, zona) 
@@ -167,7 +167,7 @@ namespace VelsatBackendAPI.Data.Repositories
                 // Si NO existe, insertar nuevo registro
                 if (!usuarioExistente.HasValue)
                 {
-                    const string sqlInsertServerMobile = @"INSERT INTO servermobile(loginusu, servidor, tipo) VALUES (@Codlan, 'https://velsat.pe:2087', 'p')";
+                    const string sqlInsertServerMobile = @"INSERT INTO servermobile(loginusu, servidor, tipo) VALUES (@Codlan, 'https://velsat.pe:2087', 'pasajero')";
                     var parametersServer = new
                     {
                         Codlan = codlan

@@ -3035,7 +3035,7 @@ namespace VelsatBackendAPI.Data.Repositories
             // Insertar en tabla taxi
             await _doConnection.ExecuteAsync(sqlTaxi, parametersEdriver, transaction: _doTransaction);
 
-            string sqlTotalServer = @"INSERT INTO servermobile (loginusu, servidor, tipo) VALUES (@Login, 'https://do.velsat.pe:2053','c')";
+            string sqlTotalServer = @"INSERT INTO servermobile (loginusu, servidor, tipo) VALUES (@Login, 'https://do.velsat.pe:2053','conductor')";
 
             var parametersTotalServer = new
             {
@@ -3161,7 +3161,7 @@ namespace VelsatBackendAPI.Data.Repositories
                 {
                     Login = conductor.Login,
                     Servidor = "https://do.velsat.pe:2053",
-                    Tipo = "c"
+                    Tipo = "conductor"
                 };
 
                 int rowsInserted = await _defaultConnection.ExecuteAsync(sqlInsert, parametersInsert, transaction: _defaultTransaction);
@@ -3707,7 +3707,7 @@ namespace VelsatBackendAPI.Data.Repositories
                 await _doConnection.ExecuteAsync(sqlLugares, parametersLugares, transaction: _doTransaction);
 
                 string sqlServer = @"INSERT INTO servermobile (loginusu, servidor, tipo) 
-                            VALUES (@loginusu, 'https://do.velsat.pe:2053', 'p')";
+                            VALUES (@loginusu, 'https://do.velsat.pe:2053', 'pasajero')";
 
                 var parametersServer = registros.Select(r => new
                 {

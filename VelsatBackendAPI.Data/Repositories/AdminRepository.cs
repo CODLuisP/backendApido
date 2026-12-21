@@ -68,7 +68,7 @@ namespace VelsatBackendAPI.Data.Repositories
 
             // 3. Insertar en servermobile
             var sqlServerMobile = @"INSERT INTO servermobile (loginusu, servidor, tipo) 
-                            VALUES (@AccountID, 'https://velsat.pe:2087', 'n')";
+                            VALUES (@AccountID, 'https://velsat.pe:2087', 'cliente')";
 
             await _defaultConnection.ExecuteAsync(sqlServerMobile, new { AccountID = usuario.AccountID }, transaction: _defaultTransaction);
 

@@ -473,7 +473,7 @@ namespace VelsatBackendAPI.Controllers
             if (r == null) return "El registro no puede ser nulo";
             if (string.IsNullOrWhiteSpace(r.Loginusu) || r.Loginusu.Trim().Length > 45) return "loginusu es obligatorio (máx. 45 caracteres)";
             if (string.IsNullOrWhiteSpace(r.Servidor) || r.Servidor.Trim().Length > 80) return "servidor es obligatorio (máx. 80 caracteres)";
-            if (string.IsNullOrWhiteSpace(r.Tipo) || r.Tipo.Trim().Length != 1) return "tipo es obligatorio (1 carácter)";
+            if (string.IsNullOrWhiteSpace(r.Tipo) || r.Tipo.Trim().Length > 20) return "tipo es obligatorio (máx. 20 caracteres)";
             r.Loginusu = r.Loginusu.Trim();
             r.Servidor = r.Servidor.Trim();
             r.Tipo = r.Tipo.Trim();
