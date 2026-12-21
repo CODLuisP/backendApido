@@ -16,7 +16,8 @@ namespace VelsatBackendAPI.Data.Services
         // Calcula en el momento los totales por (placa, conductor) del rango pedido.
         // placas: filtro opcional; null o vacío = todas las unidades con telemetría de la cuenta.
         Task<ConduccionCalculo> CalcularAsync(
-            string codusuario, PeriodoConduccion periodo, IReadOnlyCollection<string>? placas, CancellationToken ct = default);
+            string codusuario, PeriodoConduccion periodo, IReadOnlyCollection<string>? placas, CancellationToken ct = default,
+            bool porDia = false);
     }
 
     // Eventos (frenadas, aceleraciones, giros, excesos) desde la API de Traccar; todo lo demás desde
@@ -37,7 +38,8 @@ namespace VelsatBackendAPI.Data.Services
         }
 
         public async Task<ConduccionCalculo> CalcularAsync(
-            string codusuario, PeriodoConduccion periodo, IReadOnlyCollection<string>? placas, CancellationToken ct = default)
+            string codusuario, PeriodoConduccion periodo, IReadOnlyCollection<string>? placas, CancellationToken ct = default,
+            bool porDia = false)
         {
             var repo = _uow.ConduccionEficienteRepository;
             var config = await repo.GetConfig(codusuario) ?? new ConduccionConfig();
@@ -87,7 +89,8 @@ namespace VelsatBackendAPI.Data.Services
                     eq == null ? new List<TraccarEvento>() : eventos[eq.Id].ToList(),
                     eq?.Attributes?.SpeedLimit,
                     config,
-                    eventosConduccion));
+                    eventosConduccion,
+                    porDia));
             }
 
             var codigos = acumulados.Select(a => a.CodigoIbutton).Where(c => c != "").Distinct().ToList();

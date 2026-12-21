@@ -36,7 +36,8 @@ namespace VelsatBackendAPI.Data.Services
             IReadOnlyList<TraccarEvento> eventos,
             double? limiteVelocidadNudos,
             ConduccionConfig config,
-            List<EventoConduccion>? eventosSalida = null)
+            List<EventoConduccion>? eventosSalida = null,
+            bool porDia = false)
         {
             var filas = new Dictionary<string, ConduccionAcumulado>();
             var metros = new Dictionary<string, double>();
@@ -44,12 +45,23 @@ namespace VelsatBackendAPI.Data.Services
             var combustible = new Dictionary<string, long>();
             var conCombustible = new HashSet<string>();
 
-            ConduccionAcumulado Fila(string codigo)
+            // Con porDia, cada fila es de un (día, conductor): la clave lleva delante el día en hora de Perú.
+            // Cada tramo pertenece al día en que empieza, así la suma de los días coincide con el total.
+            string Clave(long unix, string codigo) => porDia
+                ? DateTimeOffset.FromUnixTimeSeconds(unix).ToOffset(TimeSpan.FromHours(-5)).ToString("yyyy-MM-dd") + "|" + codigo
+                : codigo;
+
+            ConduccionAcumulado Fila(string clave)
             {
-                if (!filas.TryGetValue(codigo, out var f))
+                if (!filas.TryGetValue(clave, out var f))
                 {
-                    f = new ConduccionAcumulado { Placa = placa, CodigoIbutton = codigo };
-                    filas[codigo] = f;
+                    f = new ConduccionAcumulado
+                    {
+                        Placa = placa,
+                        Dia = porDia ? clave[..10] : "",
+                        CodigoIbutton = porDia ? clave[11..] : clave
+                    };
+                    filas[clave] = f;
                 }
                 return f;
             }
@@ -74,7 +86,7 @@ namespace VelsatBackendAPI.Data.Services
                 long dt = b.Timestamp - a.Timestamp;
                 if (dt <= 0) continue;
 
-                string codigo = Codigo(a.Conductor);
+                string codigo = Clave(a.Timestamp, Codigo(a.Conductor));
 
                 // Km: lo que avanza el odómetro del tablero (io87). Al ser un acumulado, cuenta aunque haya hueco.
                 double tramo = 0;
@@ -155,7 +167,7 @@ namespace VelsatBackendAPI.Data.Services
                 var anterior = RegistroAnterior(lista, tiempos, t);
                 var cercano = RegistroCercano(lista, tiempos, t);
 
-                var fila = Fila(Codigo((anterior ?? cercano)?.Conductor));
+                var fila = Fila(Clave(t, Codigo((anterior ?? cercano)?.Conductor)));
 
                 // Sin velocidad cercana, la frenada o aceleración cuenta como de baja velocidad.
                 bool alta = cercano?.SpeedKph is { } v && (decimal)v >= config.VelAltaKmh;

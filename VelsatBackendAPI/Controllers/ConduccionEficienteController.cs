@@ -147,6 +147,47 @@ namespace VelsatBackendAPI.Controllers
             }
         }
 
+        // GET api/conduccioneficiente/serie-diaria?codusuario=movilbus&periodo=ultimos_7_dias
+        //
+        // Totales de la flota por día, para el gráfico de tendencia del Resumen. Requiere token.
+        [HttpGet("serie-diaria")]
+        [TokenCuenta]
+        public async Task<IActionResult> GetSerieDiaria(
+            [FromQuery] string codusuario, [FromQuery] string? periodo,
+            [FromQuery] string? desde, [FromQuery] string? hasta,
+            [FromQuery] string? placas, CancellationToken ct)
+        {
+            var (cuenta, rango, error) = Validar(codusuario, periodo, desde, hasta);
+            if (error != null) return error;
+
+            try
+            {
+                var filtro = Lista(placas);
+                if (filtro != null)
+                {
+                    var propias = await _readOnlyUow.ConduccionEficienteRepository.GetPlacas(cuenta!);
+                    var ajena = filtro.FirstOrDefault(p => !propias.Contains(p, StringComparer.OrdinalIgnoreCase));
+                    if (ajena != null) return BadRequest(new { mensaje = $"La placa {ajena} no es de la cuenta." });
+                }
+
+                var calculo = await _servicio.CalcularAsync(cuenta!, rango!, filtro, ct, porDia: true);
+
+                return Ok(new ConduccionSerieResponse
+                {
+                    Periodo = rango!,
+                    Dias = ConduccionConsulta.SerieDiaria(rango!, calculo.Acumulados, calculo.Config, PeriodosConduccion.AhoraPeru())
+                });
+            }
+            catch (TraccarReporteException ex)
+            {
+                return StatusCode(502, new { mensaje = "No se pudieron obtener los eventos de Traccar.", error = ex.Message });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { mensaje = "Error al obtener la serie diaria.", error = ex.Message });
+            }
+        }
+
         // GET api/conduccioneficiente/excel?codusuario=movilbus&clasificarPor=vehiculos&vista=detallada&periodo=ayer
         //
         // Descarga el Excel de la pantalla. Mismos parámetros de período y filtros que /vehiculos y /conductores, más:

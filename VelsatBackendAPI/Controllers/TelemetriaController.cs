@@ -8,14 +8,17 @@ namespace VelsatBackendAPI.Controllers
 {
     [Route("api/telemetria")]
     [ApiController]
-    public class TelemetriaController : ControllerBase
+    public partial class TelemetriaController : ControllerBase
     {
         private const int MaxEventos = 2000;
 
         private readonly IReadOnlyUnitOfWork _readOnlyUow;
 
-        public TelemetriaController(IReadOnlyUnitOfWork readOnlyUow)
+        private readonly IUnitOfWork _uow;
+
+        public TelemetriaController(IReadOnlyUnitOfWork readOnlyUow, IUnitOfWork uow)
         {
+            _uow = uow;
             _readOnlyUow = readOnlyUow;
         }
 

@@ -4,7 +4,7 @@ namespace VelsatBackendAPI.Data.Repositories
 {
     // Datos de la pantalla Conducción eficiente: registros en bruto (eventdata y tablas depuradas),
     // conductores registrados y configuración del puntaje.
-    public interface IConduccionEficienteRepository
+    public partial interface IConduccionEficienteRepository
     {
         // Placas de la cuenta con telemetría activa.
         Task<List<string>> GetPlacas(string codusuario);

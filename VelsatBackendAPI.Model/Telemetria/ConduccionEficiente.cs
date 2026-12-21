@@ -129,6 +129,7 @@ namespace VelsatBackendAPI.Model.Telemetria
     // Totales de un (placa, conductor) en el período. Uso interno entre el cálculo y la respuesta.
     public class ConduccionAcumulado
     {
+        public string Dia { get; set; } = "";        // yyyy-MM-dd; solo cuando se calcula por día
         public string Placa { get; set; } = "";
         public string CodigoIbutton { get; set; } = "";
         public decimal Km { get; set; }

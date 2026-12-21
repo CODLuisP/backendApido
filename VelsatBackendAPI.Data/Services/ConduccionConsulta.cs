@@ -95,6 +95,45 @@ namespace VelsatBackendAPI.Data.Services
             return lista;
         }
 
+        // Totales de la flota por cada día del período (sin días futuros), aunque no haya actividad.
+        public static List<ConduccionDia> SerieDiaria(
+            PeriodoConduccion periodo, IReadOnlyList<ConduccionAcumulado> acumulados,
+            ConduccionConfig config, DateTime hoyPeru)
+        {
+            var porDia = acumulados.ToLookup(a => a.Dia);
+            var dias = new List<ConduccionDia>();
+            var ultimo = periodo.Hasta.Date < hoyPeru.Date ? periodo.Hasta.Date : hoyPeru.Date;
+
+            for (var dia = periodo.Desde.Date; dia <= ultimo; dia = dia.AddDays(1))
+            {
+                string fecha = dia.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+                var filas = porDia[fecha].ToList();
+
+                var m = new ConduccionMetricas();
+                Sumar(m, filas, config);
+
+                dias.Add(new ConduccionDia
+                {
+                    Fecha = fecha,
+                    UnidadesActivas = filas.GroupBy(f => f.Placa).Count(g => g.Sum(f => f.Km) > 0),
+                    Km = m.Km,
+                    ConsumoTotalGal = m.ConsumoTotalGal,
+                    ConsumoMedioKmGal = m.ConsumoMedioKmGal,
+                    Puntos = m.Puntos,
+                    TiempoConduccionSeg = m.TiempoConduccionSeg,
+                    RalentiSeg = m.RalentiSeg,
+                    RalentiExcesivoSeg = m.RalentiExcesivoSeg,
+                    Frenadas = m.Frenadas,
+                    Aceleraciones = m.Aceleraciones,
+                    Giros = m.Giros,
+                    Excesos = m.Excesos,
+                    Alarmas = m.Alarmas
+                });
+            }
+
+            return dias;
+        }
+
         // Puntos 0 a 10: se suman eventos y km del período y recién entonces se calcula (nunca promediar días).
         // Se parte de 10 y cada evento descuenta sus puntos por cada 100 km recorridos.
         public static decimal? Puntos(

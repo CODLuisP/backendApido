@@ -8,7 +8,7 @@ namespace VelsatBackendAPI.Data.Repositories
 {
     // DefaultConnection (esquema gts): device, eventdata, historicos, conductor_telemetria y conduccion_config.
     // SecondConnection: las tablas depuradas que lista historicos (mismas columnas que eventdata).
-    public class ConduccionEficienteRepository : IConduccionEficienteRepository
+    public partial class ConduccionEficienteRepository : IConduccionEficienteRepository
     {
         private static readonly Regex NombreTabla = new("^[A-Za-z0-9_.]+$", RegexOptions.Compiled);
 
