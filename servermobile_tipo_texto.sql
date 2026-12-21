@@ -16,7 +16,7 @@
 SHOW COLUMNS FROM servermobile LIKE 'tipo';
 
 -- 1) Respaldo
-CREATE TABLE servermobile_respaldo_tipo AS SELECT * FROM servermobile;
+CREATE TABLE servermobile_respaldo_tipo (PRIMARY KEY (id)) AS SELECT * FROM servermobile;
 
 -- 2) Valores actuales (cualquier valor que no sea una de las 7 letras NO se convierte: revisarlo)
 SELECT tipo, COUNT(*) AS filas FROM servermobile GROUP BY tipo ORDER BY filas DESC;

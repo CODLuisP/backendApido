@@ -6,7 +6,7 @@
 --   ["conductor"], ["turismo"], ["rutas"] o una combinación, p. ej. ["conductor","turismo"].
 
 -- 0) Respaldo de las columnas que se tocan
-CREATE TABLE taxi_respaldo_modulos AS
+CREATE TABLE taxi_respaldo_modulos (PRIMARY KEY (codtaxi)) AS
 SELECT codtaxi, login, dni, estado, turismo, ruta FROM taxi;
 
 -- 1) Columna nueva
