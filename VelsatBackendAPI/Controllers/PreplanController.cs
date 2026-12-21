@@ -1901,6 +1901,12 @@ namespace VelsatBackendAPI.Controllers
 
             try
             {
+                var validacion = await _uow.PreplanRepository.ValidarConductorAsync(conductor, usuario);
+                if (validacion.Estado != 0)
+                {
+                    return StatusCode(validacion.Estado, new { message = validacion.Mensaje });
+                }
+
                 var resultado = await _uow.PreplanRepository.GuardarConductorAsync(conductor, usuario);
                 _uow.SaveChanges();
 
@@ -1927,6 +1933,14 @@ namespace VelsatBackendAPI.Controllers
 
             try
             {
+                if (conductor.Codigo <= 0) conductor.Codigo = id;
+
+                var validacion = await _uow.PreplanRepository.ValidarConductorAsync(conductor, null);
+                if (validacion.Estado != 0)
+                {
+                    return StatusCode(validacion.Estado, new { message = validacion.Mensaje, mensaje = validacion.Mensaje });
+                }
+
                 var resultado = await _uow.PreplanRepository.ModificarConductorAsync(conductor);
 
                 _uow.SaveChanges(); // ✅ Solo porque es un PUT (operación de escritura)
@@ -1949,6 +1963,115 @@ namespace VelsatBackendAPI.Controllers
 
         }
 
+
+        // ===== Servicios de la app por empresa (los que se marcan en cada conductor) =====
+
+        public class ServicioEmpresaRequest
+        {
+            public string? Modulo { get; set; }
+            public string? Etiqueta { get; set; }
+            public bool Activo { get; set; } = true;
+        }
+
+        [HttpGet("ServiciosEmpresa/{usuario}")]
+        public async Task<IActionResult> GetServiciosEmpresa(string usuario)
+        {
+            if (string.IsNullOrWhiteSpace(usuario))
+                return BadRequest(new { message = "El usuario es requerido" });
+
+            try
+            {
+                var servicios = await _readOnlyUow.PreplanRepository.GetServiciosEmpresaAsync(usuario);
+                return Ok(servicios);
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error al obtener los servicios", error = ex.Message });
+            }
+        }
+
+        [HttpPost("ServiciosEmpresa/{usuario}")]
+        public async Task<IActionResult> CrearServicioEmpresa(string usuario, [FromBody] ServicioEmpresaRequest request)
+        {
+            var modulo = request?.Modulo?.Trim().ToLowerInvariant();
+            var etiqueta = request?.Etiqueta?.Trim();
+
+            if (string.IsNullOrWhiteSpace(usuario) || modulo == null || !ServiciosConductor.Validos.Contains(modulo))
+                return BadRequest(new { message = "El servicio debe ser conductor, turismo o rutas." });
+            if (string.IsNullOrWhiteSpace(etiqueta) || etiqueta.Length > 60)
+                return BadRequest(new { message = "El nombre del servicio es obligatorio (máximo 60 caracteres)." });
+
+            try
+            {
+                var id = await _uow.PreplanRepository.CrearServicioEmpresaAsync(usuario, modulo, etiqueta);
+                _uow.SaveChanges();
+                return Ok(new { id, message = "Servicio creado" });
+            }
+            catch (MySql.Data.MySqlClient.MySqlException ex) when (ex.Number == 1062)
+            {
+                return Conflict(new { message = "Tu empresa ya tiene ese servicio." });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error al crear el servicio", error = ex.Message });
+            }
+        }
+
+        [HttpPost("ServiciosEmpresa/{usuario}/predeterminados")]
+        public async Task<IActionResult> CrearServiciosPredeterminados(string usuario)
+        {
+            if (string.IsNullOrWhiteSpace(usuario))
+                return BadRequest(new { message = "El usuario es requerido" });
+
+            try
+            {
+                var creados = await _uow.PreplanRepository.CrearServiciosPredeterminadosAsync(usuario);
+                _uow.SaveChanges();
+                return Ok(new { creados });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error al crear los servicios", error = ex.Message });
+            }
+        }
+
+        [HttpPut("ServiciosEmpresa/{id:int}")]
+        public async Task<IActionResult> ActualizarServicioEmpresa(int id, [FromBody] ServicioEmpresaRequest request)
+        {
+            var etiqueta = request?.Etiqueta?.Trim();
+            if (string.IsNullOrWhiteSpace(etiqueta) || etiqueta.Length > 60)
+                return BadRequest(new { message = "El nombre del servicio es obligatorio (máximo 60 caracteres)." });
+
+            try
+            {
+                var filas = await _uow.PreplanRepository.ActualizarServicioEmpresaAsync(id, etiqueta, request!.Activo);
+                _uow.SaveChanges();
+                return filas == 0 ? NotFound(new { message = "Servicio no encontrado." }) : Ok(new { message = "Servicio actualizado" });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error al actualizar el servicio", error = ex.Message });
+            }
+        }
+
+        [HttpDelete("ServiciosEmpresa/{id:int}")]
+        public async Task<IActionResult> EliminarServicioEmpresa(int id)
+        {
+            try
+            {
+                var resultado = await _uow.PreplanRepository.EliminarServicioEmpresaAsync(id);
+                _uow.SaveChanges();
+
+                if (resultado == -1)
+                    return Conflict(new { message = "Hay conductores con este servicio marcado. Quítaselo primero o desactívalo." });
+
+                return resultado == 0 ? NotFound(new { message = "Servicio no encontrado." }) : Ok(new { message = "Servicio eliminado" });
+            }
+            catch (Exception ex)
+            {
+                return StatusCode(500, new { message = "Error al eliminar el servicio", error = ex.Message });
+            }
+        }
 
         [HttpPut("ActualizarImagenConductor/{id}")]
         public async Task<IActionResult> ActualizarImagenConductor(int id, [FromBody] ActualizarImagenConductorRequest request)

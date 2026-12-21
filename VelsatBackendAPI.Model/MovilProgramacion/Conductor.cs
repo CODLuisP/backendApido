@@ -32,5 +32,18 @@ namespace VelsatBackendAPI.Model.MovilProgramacion
         public string? Habilitado { get; set; }
         // '1' = conductor de Servicios Rutas (columna taxi.ruta, varchar(1)).
         public string? Ruta { get; set; }
+
+        // Servicios que ve el conductor en la app (taxi.modulos, texto JSON). Null = el cliente no los envió: no se tocan.
+        // '1' = conductor de turismo (columna taxi.turismo). Solo se devuelve en el listado; al guardar se calcula desde los servicios.
+        public string? Turismo { get; set; }
+
+        public string? ModulosTexto { get; set; }
+
+        // Lista de servicios: conductor, turismo, rutas. En la respuesta sale como arreglo; en el envío, igual.
+        public List<string> Modulos
+        {
+            get => ServiciosConductor.Parsear(ModulosTexto);
+            set => ModulosTexto = value == null ? null : ServiciosConductor.Serializar(value);
+        }
     }
 }

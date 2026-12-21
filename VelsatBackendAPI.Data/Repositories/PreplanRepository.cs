@@ -2873,7 +2873,9 @@ namespace VelsatBackendAPI.Data.Repositories
                   estbrevete as EstBrevete, 
                   sexo as Sexo, 
                   habilitado as Habilitado,
-                  ruta as Ruta
+                  ruta as Ruta,
+                  turismo as Turismo,
+                  modulos as ModulosTexto
            FROM taxi 
            WHERE codusuario = @Codusuario AND estado = 'A' 
            ORDER BY habilitado DESC, apellidos";
@@ -3007,8 +3009,11 @@ namespace VelsatBackendAPI.Data.Repositories
 
         private async Task<int> NuevoConductorAsync(Conductor conductor, string usuario)
         {
-            string sqlTaxi = @"INSERT INTO taxi (nombres, apellidos, login, clave, estado, codusuario, telefono, email, turno, horainicio, tipo, unidadasig, brevete, dni, direccion, sctr, catbrevete, estbrevete, fecvalidbrevete) 
-                      VALUES (@Nombres, @Apellidos, @Login, @Clave, 'A', @Codusuario, @Telefono, @Email, @Turno, @Horainicio, @Tipo, @Unidadasig, @Brevete, @Dni, @Direccion, @Sctr, @Catbrevete, @Estbrevete, @Fecvalidbrevete)";
+            string sqlTaxi = @"INSERT INTO taxi (nombres, apellidos, login, clave, estado, codusuario, telefono, email, turno, horainicio, tipo, unidadasig, brevete, dni, direccion, sctr, catbrevete, estbrevete, fecvalidbrevete, modulos, ruta, turismo) 
+                      VALUES (@Nombres, @Apellidos, @Login, @Clave, 'A', @Codusuario, @Telefono, @Email, @Turno, @Horainicio, @Tipo, @Unidadasig, @Brevete, @Dni, @Direccion, @Sctr, @Catbrevete, @Estbrevete, @Fecvalidbrevete, @Modulos, @Ruta, @Turismo)";
+
+            // Un conductor nuevo entra con el servicio estándar marcado si no se indican otros.
+            var modulosNuevo = conductor.ModulosTexto != null ? conductor.Modulos : new List<string> { ServiciosConductor.Conductor };
 
             var parametersEdriver = new
             {
@@ -3029,7 +3034,10 @@ namespace VelsatBackendAPI.Data.Repositories
                 Turno = conductor.Turno,
                 Horainicio = conductor.Horainicio,
                 Tipo = conductor.Tipo,
-                Unidadasig = conductor.Unidadasig
+                Unidadasig = conductor.Unidadasig,
+                Modulos = ServiciosConductor.Serializar(modulosNuevo),
+                Ruta = modulosNuevo.Contains(ServiciosConductor.Rutas) ? "1" : "0",
+                Turismo = modulosNuevo.Contains(ServiciosConductor.Turismo) ? "1" : "0"
             };
 
             // Insertar en tabla taxi
@@ -3105,8 +3113,14 @@ namespace VelsatBackendAPI.Data.Repositories
                     horainicio = @Horainicio,
                     tipo = @Tipo,
                     unidadasig = @Unidadasig,
-                    ruta = COALESCE(@Ruta, ruta)
+                    ruta = COALESCE(@Ruta, ruta),
+                    modulos = COALESCE(@Modulos, modulos),
+                    turismo = COALESCE(@Turismo, turismo)
                 WHERE codtaxi = @Codigo;";
+
+            // Si el cliente envía los servicios, ruta y turismo se calculan a partir de ellos (los otros módulos usan esas marcas).
+            var enviaModulos = conductor.ModulosTexto != null;
+            var listaModulos = conductor.Modulos;
 
             var parameters = new
             {
@@ -3127,7 +3141,9 @@ namespace VelsatBackendAPI.Data.Repositories
                 Horainicio = conductor.Horainicio,
                 Tipo = conductor.Tipo,
                 Unidadasig = conductor.Unidadasig,
-                Ruta = conductor.Ruta,
+                Ruta = enviaModulos ? (listaModulos.Contains(ServiciosConductor.Rutas) ? "1" : "0") : conductor.Ruta,
+                Modulos = enviaModulos ? ServiciosConductor.Serializar(listaModulos) : null,
+                Turismo = enviaModulos ? (listaModulos.Contains(ServiciosConductor.Turismo) ? "1" : "0") : null,
                 Codigo = conductor.Codigo
             };
 
@@ -3169,6 +3185,133 @@ namespace VelsatBackendAPI.Data.Repositories
             }
 
             return rowsAffected;
+        }
+
+        private class ServiciosActualesConductor
+        {
+            public string? Modulos { get; set; }
+            public string? Turismo { get; set; }
+            public string? Ruta { get; set; }
+        }
+
+        public async Task<(int Estado, string? Mensaje)> ValidarConductorAsync(Conductor conductor, string? usuario)
+        {
+            var dni = conductor.Dni?.Trim();
+            if (!ServiciosConductor.DniValido(dni))
+                return (400, "El DNI es obligatorio y debe tener 8 dígitos.");
+
+            var enUso = await _doConnection.ExecuteScalarAsync<int>(
+                @"SELECT COUNT(*) FROM taxi WHERE TRIM(dni) = @Dni AND codtaxi <> @Codigo AND (estado = 'A' OR turismo = '1')",
+                new { Dni = dni, Codigo = conductor.Codigo },
+                transaction: _doTransaction);
+            if (enUso > 0)
+                return (409, "Ese DNI ya está registrado en otro conductor.");
+
+            if (conductor.ModulosTexto != null)
+            {
+                var marcados = conductor.Modulos;
+                if (marcados.Count == 0)
+                    return (400, "Marca al menos un servicio para el conductor.");
+
+                var empresa = usuario;
+                if (string.IsNullOrWhiteSpace(empresa) && conductor.Codigo > 0)
+                {
+                    empresa = await _doConnection.ExecuteScalarAsync<string?>(
+                        "SELECT codusuario FROM taxi WHERE codtaxi = @Codigo",
+                        new { Codigo = conductor.Codigo },
+                        transaction: _doTransaction);
+                }
+
+                var habilitados = (await _doConnection.QueryAsync<string>(
+                    "SELECT modulo FROM servicio_empresa WHERE codusuario = @Empresa AND activo = 1",
+                    new { Empresa = empresa },
+                    transaction: _doTransaction)).ToList();
+
+                // Empresa sin servicios definidos: solo el estándar.
+                if (habilitados.Count == 0) habilitados.Add(ServiciosConductor.Conductor);
+
+                // Lo que el conductor ya tenía se conserva aunque la empresa lo haya desactivado: solo se impide asignarlo de nuevo.
+                if (conductor.Codigo > 0)
+                {
+                    var actual = await _doConnection.QueryFirstOrDefaultAsync<ServiciosActualesConductor>(
+                        "SELECT modulos AS Modulos, turismo AS Turismo, ruta AS Ruta FROM taxi WHERE codtaxi = @Codigo",
+                        new { Codigo = conductor.Codigo },
+                        transaction: _doTransaction);
+                    if (actual != null)
+                    {
+                        habilitados.AddRange(ServiciosConductor.Parsear(actual.Modulos));
+                        if (actual.Turismo == "1") habilitados.Add(ServiciosConductor.Turismo);
+                        if (actual.Ruta == "1") habilitados.Add(ServiciosConductor.Rutas);
+                    }
+                }
+
+                var noPermitido = marcados.FirstOrDefault(m => !habilitados.Contains(m));
+                if (noPermitido != null)
+                    return (400, $"El servicio '{ServiciosConductor.EtiquetaPredeterminada(noPermitido)}' no está habilitado para tu empresa.");
+            }
+
+            return (0, null);
+        }
+
+        public async Task<List<ServicioEmpresa>> GetServiciosEmpresaAsync(string usuario)
+        {
+            var lista = await _doConnection.QueryAsync<ServicioEmpresa>(
+                @"SELECT id AS Id, codusuario AS Codusuario, modulo AS Modulo, etiqueta AS Etiqueta, activo AS Activo
+                  FROM servicio_empresa WHERE codusuario = @Usuario ORDER BY id",
+                new { Usuario = usuario },
+                transaction: _doTransaction);
+            return lista.ToList();
+        }
+
+        public async Task<int> CrearServicioEmpresaAsync(string usuario, string modulo, string etiqueta)
+        {
+            return await _doConnection.ExecuteScalarAsync<int>(
+                @"INSERT INTO servicio_empresa (codusuario, modulo, etiqueta) VALUES (@Usuario, @Modulo, @Etiqueta);
+                  SELECT LAST_INSERT_ID();",
+                new { Usuario = usuario, Modulo = modulo, Etiqueta = etiqueta },
+                transaction: _doTransaction);
+        }
+
+        public async Task<int> ActualizarServicioEmpresaAsync(int id, string etiqueta, bool activo)
+        {
+            return await _doConnection.ExecuteAsync(
+                "UPDATE servicio_empresa SET etiqueta = @Etiqueta, activo = @Activo WHERE id = @Id",
+                new { Id = id, Etiqueta = etiqueta, Activo = activo ? 1 : 0 },
+                transaction: _doTransaction);
+        }
+
+        public async Task<int> EliminarServicioEmpresaAsync(int id)
+        {
+            var servicio = await _doConnection.QueryFirstOrDefaultAsync<ServicioEmpresa>(
+                "SELECT codusuario AS Codusuario, modulo AS Modulo FROM servicio_empresa WHERE id = @Id",
+                new { Id = id },
+                transaction: _doTransaction);
+            if (servicio == null) return 0;
+
+            var enUso = await _doConnection.ExecuteScalarAsync<int>(
+                @"SELECT COUNT(*) FROM taxi WHERE codusuario = @Usuario AND (estado = 'A' OR turismo = '1')
+                  AND modulos LIKE @Patron",
+                new { Usuario = servicio.Codusuario, Patron = "%\"" + servicio.Modulo + "\"%" },
+                transaction: _doTransaction);
+            if (enUso > 0) return -1;
+
+            return await _doConnection.ExecuteAsync(
+                "DELETE FROM servicio_empresa WHERE id = @Id",
+                new { Id = id },
+                transaction: _doTransaction);
+        }
+
+        public async Task<int> CrearServiciosPredeterminadosAsync(string usuario)
+        {
+            int creados = 0;
+            foreach (var modulo in ServiciosConductor.Validos)
+            {
+                creados += await _doConnection.ExecuteAsync(
+                    "INSERT IGNORE INTO servicio_empresa (codusuario, modulo, etiqueta) VALUES (@Usuario, @Modulo, @Etiqueta)",
+                    new { Usuario = usuario, Modulo = modulo, Etiqueta = ServiciosConductor.EtiquetaPredeterminada(modulo) },
+                    transaction: _doTransaction);
+            }
+            return creados;
         }
 
         public async Task<int> ActualizarImagenConductorAsync(int codigoConductor, string? imagen)

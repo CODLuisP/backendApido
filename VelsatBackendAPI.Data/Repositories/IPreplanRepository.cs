@@ -83,6 +83,17 @@ namespace VelsatBackendAPI.Data.Repositories
 
         Task<int> ModificarConductorAsync(Conductor conductor);
 
+        // Valida DNI (8 dígitos, único) y servicios del conductor. Estado 0 = correcto; si no, código HTTP y mensaje.
+        Task<(int Estado, string? Mensaje)> ValidarConductorAsync(Conductor conductor, string? usuario);
+
+        // Servicios de la app por empresa (tabla servicio_empresa)
+        Task<List<ServicioEmpresa>> GetServiciosEmpresaAsync(string usuario);
+        Task<int> CrearServicioEmpresaAsync(string usuario, string modulo, string etiqueta);
+        Task<int> ActualizarServicioEmpresaAsync(int id, string etiqueta, bool activo);
+        // Devuelve -1 si algún conductor todavía lo tiene marcado.
+        Task<int> EliminarServicioEmpresaAsync(int id);
+        Task<int> CrearServiciosPredeterminadosAsync(string usuario);
+
         Task<int> ActualizarImagenConductorAsync(int codigoConductor, string? imagen);
 
         Task<int> HabilitarConductorAsync(int codigoConductor);
