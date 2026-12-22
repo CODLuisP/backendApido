@@ -33,7 +33,7 @@ namespace VelsatBackendAPI.Data.Repositories
         private const string ColumnasPosicion = @"`timestamp` AS Timestamp, speedKPH AS SpeedKph,
             latitude AS Latitude, longitude AS Longitude, address AS Address";
 
-        private const string ColumnasViaje = @"`timestamp` AS Timestamp, speedKPH AS SpeedKph, latitude AS Latitude, longitude AS Longitude,
+        private const string ColumnasViaje = @"`timestamp` AS Timestamp, ignition AS Ignicion, speedKPH AS SpeedKph, latitude AS Latitude, longitude AS Longitude,
             address AS Address, odometerKM AS OdometroGpsKm,
             CAST(JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.io87')) AS UNSIGNED) AS Odometro,
             JSON_UNQUOTE(JSON_EXTRACT(attributes, '$.driverUniqueId')) AS Conductor";

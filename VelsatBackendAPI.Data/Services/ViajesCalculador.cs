@@ -7,8 +7,8 @@ namespace VelsatBackendAPI.Data.Services
 {
     // Arma los viajes de una placa a partir de sus registros. Función pura.
     //
-    // Se corta por MOVIMIENTO porque la ignición todavía no está conectada: un viaje empieza cuando la unidad
-    // se mueve y termina cuando lleva detenida más de 5 minutos o cambia el conductor.
+    // Un viaje empieza cuando la unidad se mueve y termina cuando se apaga el motor (ignición), lleva detenida
+    // más de 5 minutos o cambia el conductor. Sin dato de ignición valen las otras dos reglas.
     public static class ViajesCalculador
     {
         public const int MaxSegundosDetenido = 300;
@@ -34,24 +34,33 @@ namespace VelsatBackendAPI.Data.Services
             // Índices de los registros en movimiento que forman cada viaje.
             var tramos = new List<(int Primero, int Ultimo, string Codigo)>();
 
+            // Se apagó el motor desde el último movimiento. Con la unidad en movimiento se ignora (lectura suelta).
+            bool apagada = false;
+
             for (int i = 0; i < registros.Count; i++)
             {
                 var r = registros[i];
-                if ((r.SpeedKph ?? 0) < ConduccionCalculador.VelocidadMovimientoKmh) continue;
+                if ((r.SpeedKph ?? 0) < ConduccionCalculador.VelocidadMovimientoKmh)
+                {
+                    apagada |= r.Ignicion == false;
+                    continue;
+                }
 
                 string codigo = ConduccionCalculador.Codigo(r.Conductor);
 
                 if (tramos.Count > 0)
                 {
                     var t = tramos[^1];
-                    if (t.Codigo == codigo && r.Timestamp - registros[t.Ultimo].Timestamp <= MaxSegundosDetenido)
+                    if (!apagada && t.Codigo == codigo && r.Timestamp - registros[t.Ultimo].Timestamp <= MaxSegundosDetenido)
                     {
                         tramos[^1] = (t.Primero, i, codigo);
+                        apagada = false;
                         continue;
                     }
                 }
 
                 tramos.Add((i, i, codigo));
+                apagada = false;
             }
 
             var viajes = new List<Viaje>();

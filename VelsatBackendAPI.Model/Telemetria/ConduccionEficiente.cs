@@ -311,6 +311,7 @@ namespace VelsatBackendAPI.Model.Telemetria
     public class RegistroViaje
     {
         public long Timestamp { get; set; }           // Unix, UTC
+        public bool? Ignicion { get; set; }
         public double? SpeedKph { get; set; }
         public double? Latitude { get; set; }
         public double? Longitude { get; set; }
