@@ -3043,17 +3043,37 @@ namespace VelsatBackendAPI.Data.Repositories
             // Insertar en tabla taxi
             await _doConnection.ExecuteAsync(sqlTaxi, parametersEdriver, transaction: _doTransaction);
 
-            string sqlTotalServer = @"INSERT INTO servermobile (loginusu, servidor, tipo) VALUES (@Login, 'https://do.velsat.pe:2053','conductor')";
+            await RegistrarAccesoConductorAsync(conductor.Login, null);
 
-            var parametersTotalServer = new
+            return 1;
+        }
+
+        // Acceso por usuario en servermobile (lo usa la app mientras se entre con usuario).
+        // Nunca agrega una segunda fila para el mismo usuario ni toca la de clientes, pasajeros o transmisión.
+        private async Task RegistrarAccesoConductorAsync(string? login, string? loginAnterior)
+        {
+            if (string.IsNullOrWhiteSpace(login)) return;
+
+            var existe = await _defaultConnection.ExecuteScalarAsync<int>(
+                "SELECT COUNT(*) FROM servermobile WHERE loginusu = @Login",
+                new { Login = login },
+                transaction: _defaultTransaction);
+            if (existe > 0) return;
+
+            if (!string.IsNullOrWhiteSpace(loginAnterior))
             {
-                Login = conductor.Login
-            };
+                var renombradas = await _defaultConnection.ExecuteAsync(
+                    @"UPDATE servermobile SET loginusu = @Login
+                      WHERE loginusu = @Anterior AND tipo IN ('conductor', 'turismo', 'rutas', 'C', 'T', 'U')",
+                    new { Login = login, Anterior = loginAnterior },
+                    transaction: _defaultTransaction);
+                if (renombradas > 0) return;
+            }
 
-            // Insertar en totalserver
-            int filasAfectadas = await _defaultConnection.ExecuteAsync(sqlTotalServer, parametersTotalServer, transaction: _defaultTransaction);
-
-            return filasAfectadas;
+            await _defaultConnection.ExecuteAsync(
+                "INSERT INTO servermobile (loginusu, servidor, tipo) VALUES (@Login, 'https://do.velsat.pe:2053', 'conductor')",
+                new { Login = login },
+                transaction: _defaultTransaction);
         }
 
         private async Task<Usuario> UltimoRegistroConductorAsync(string codusuario)
@@ -3092,6 +3112,15 @@ namespace VelsatBackendAPI.Data.Repositories
             // ✅ Validar que tenga un código válido
             if (conductor.Codigo <= 0)
                 throw new ArgumentException("El código del conductor es inválido", nameof(conductor.Codigo));
+
+            var fichaAnterior = await _doConnection.QueryFirstOrDefaultAsync<Conductor>(
+                "SELECT codtaxi AS Codigo, login AS Login, dni AS Dni FROM taxi WHERE codtaxi = @Codigo",
+                new { Codigo = conductor.Codigo },
+                transaction: _doTransaction);
+            if (fichaAnterior == null) return 0;
+
+            // El usuario que era el DNI acompaña al DNI si este se corrige.
+            if (conductor.Login == fichaAnterior.Dni?.Trim()) conductor.Login = conductor.Dni;
 
             // Primera actualización en la tabla taxi
             string sql = @"UPDATE taxi 
@@ -3150,39 +3179,7 @@ namespace VelsatBackendAPI.Data.Repositories
             // Ejecutar primera actualización
             int rowsAffected = await _doConnection.ExecuteAsync(sql, parameters, transaction: _doTransaction);
 
-            // ✅ Buscar usuario existente
-            var usuarioExistente = await BuscarTotalServerAsync(conductor);
-
-            // ✅ Si existe, actualizar. Si no existe, crear
-            if (usuarioExistente != null && !string.IsNullOrEmpty(usuarioExistente.Login))
-            {
-                // 📝 ACTUALIZAR registro existente
-                string sql2 = @"UPDATE servermobile SET loginusu = @Login WHERE loginusu = @Loginusu";
-
-                var parameters2 = new
-                {
-                    Login = conductor.Login,
-                    Loginusu = usuarioExistente.Login
-                };
-
-                int rowsAffected2 = await _defaultConnection.ExecuteAsync(sql2, parameters2, transaction: _defaultTransaction);
-                rowsAffected += rowsAffected2;
-            }
-            else
-            {
-                // ➕ CREAR nuevo registro
-                string sqlInsert = @"INSERT INTO servermobile (loginusu, servidor, tipo) VALUES (@Login, @Servidor, @Tipo)";
-
-                var parametersInsert = new
-                {
-                    Login = conductor.Login,
-                    Servidor = "https://do.velsat.pe:2053",
-                    Tipo = "conductor"
-                };
-
-                int rowsInserted = await _defaultConnection.ExecuteAsync(sqlInsert, parametersInsert, transaction: _defaultTransaction);
-                rowsAffected += rowsInserted;
-            }
+            await RegistrarAccesoConductorAsync(conductor.Login, fichaAnterior.Login?.Trim());
 
             return rowsAffected;
         }
@@ -3206,6 +3203,17 @@ namespace VelsatBackendAPI.Data.Repositories
                 transaction: _doTransaction);
             if (enUso > 0)
                 return (409, "Ese DNI ya está registrado en otro conductor.");
+
+            var brevete = conductor.Brevete?.Trim();
+            if (string.IsNullOrEmpty(brevete))
+                return (400, "El brevete es obligatorio.");
+
+            // Se guardan sin espacios: la app busca los servicios de turismo y rutas por el brevete exacto.
+            conductor.Dni = dni;
+            conductor.Brevete = brevete;
+
+            // El usuario es opcional: sin él se guarda el DNI, para que el perfil y la clave sigan encontrando la ficha.
+            conductor.Login = string.IsNullOrWhiteSpace(conductor.Login) ? dni : conductor.Login.Trim();
 
             if (conductor.ModulosTexto != null)
             {
