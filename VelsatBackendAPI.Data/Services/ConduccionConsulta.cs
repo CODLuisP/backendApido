@@ -176,8 +176,10 @@ namespace VelsatBackendAPI.Data.Services
             {
                 m.VelocidadPromedioKmh = Math.Round(m.Km / (m.TiempoConduccionSeg / 3600m), 1);
                 m.BajoRpmMaxPct = Math.Round(Math.Max(0m, 100m - m.RpmExcesoSeg * 100m / m.TiempoConduccionSeg), 1);
-                m.RalentiPct = Math.Round(m.RalentiSeg * 100m / m.TiempoConduccionSeg, 1);
             }
+
+            int motorEncendidoSeg = m.RalentiSeg + m.TiempoConduccionSeg;
+            if (motorEncendidoSeg > 0) m.RalentiPct = Math.Round(m.RalentiSeg * 100m / motorEncendidoSeg, 1);
 
             m.Notas = NotasConduccionCalculo.Calcular(m, o);
 

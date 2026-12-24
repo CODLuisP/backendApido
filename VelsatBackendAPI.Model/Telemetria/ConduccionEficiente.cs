@@ -59,7 +59,7 @@ namespace VelsatBackendAPI.Model.Telemetria
         // % del tiempo de conducción con las RPM dentro del máximo (100 = sin exceso). null si no hubo conducción.
         public decimal? BajoRpmMaxPct { get; set; }
 
-        // ralentí ÷ tiempo de conducción, en %. Puede pasar de 100. null si no hubo conducción.
+        // ralentí ÷ (ralentí + tiempo de conducción), en %: de 0 a 100. null si no hubo ninguno de los dos.
         public decimal? RalentiPct { get; set; }
     }
 

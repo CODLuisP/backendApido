@@ -43,6 +43,7 @@ namespace VelsatBackendAPI.Data.Services
                 columnas.Add(new("FRENADA BAJA VEL.", 14, m => m.FrenadasBaja, null, m => m.Notas.FrenadasBaja));
                 columnas.Add(new("FRENADA ALTA VEL.", 14, m => m.FrenadasAlta, null, m => m.Notas.FrenadasAlta));
                 columnas.Add(new("GIROS BRUSCOS", 13, m => m.Giros, null, m => m.Notas.Giros));
+                columnas.Add(new("RALENTÍ TOTAL (hh:mm)", 14, m => Hora(m.RalentiSeg)));
                 columnas.Add(new("RALENTÍ EXCESIVO (hh:mm)", 15, m => Hora(m.RalentiExcesivoSeg), null, m => m.Notas.RalentiExcesivo));
                 columnas.Add(new("RPM EXCESIVAS (hh:mm)", 14, m => Hora(m.RpmExcesoSeg), null, m => m.Notas.RpmExceso));
                 columnas.Add(new("ALARMAS", 12, m => m.Alarmas, null, m => m.Notas.Alarmas));
@@ -54,7 +55,7 @@ namespace VelsatBackendAPI.Data.Services
             columnas.Add(new("CONSUMO TOTAL (gal)", 15, m => m.ConsumoTotalGal.HasValue ? m.ConsumoTotalGal.Value : "—", "0.00"));
             columnas.Add(new("VELOCIDAD PROMEDIO (km/h)", 17, m => m.VelocidadPromedioKmh.HasValue ? m.VelocidadPromedioKmh.Value : "—", "0.0"));
             columnas.Add(new("BAJO RPM MÁXIMAS (%)", 15, m => m.BajoRpmMaxPct.HasValue ? m.BajoRpmMaxPct.Value : "—", "0.0"));
-            columnas.Add(new("RALENTÍ / TIEMPO DE CONDUCCIÓN (%)", 20, m => m.RalentiPct.HasValue ? m.RalentiPct.Value : "—", "0.0"));
+            columnas.Add(new("RALENTÍ / TIEMPO CON MOTOR ENCENDIDO (%)", 20, m => m.RalentiPct.HasValue ? m.RalentiPct.Value : "—", "0.0"));
 
             // Columnas B (item) y C y D (identificación) van antes de las numéricas.
             const int primeraNumerica = 5;
