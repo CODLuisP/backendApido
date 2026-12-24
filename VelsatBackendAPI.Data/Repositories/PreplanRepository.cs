@@ -3195,7 +3195,7 @@ namespace VelsatBackendAPI.Data.Repositories
         {
             var dni = conductor.Dni?.Trim();
             if (!ServiciosConductor.DniValido(dni))
-                return (400, "El DNI es obligatorio y debe tener 8 dígitos.");
+                return (400, "El DNI es obligatorio y debe tener 8 dígitos (9 si es extranjero).");
 
             var enUso = await _doConnection.ExecuteScalarAsync<int>(
                 @"SELECT COUNT(*) FROM taxi WHERE TRIM(dni) = @Dni AND codtaxi <> @Codigo AND (estado = 'A' OR turismo = '1')",

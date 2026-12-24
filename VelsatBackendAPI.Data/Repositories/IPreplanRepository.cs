@@ -83,7 +83,7 @@ namespace VelsatBackendAPI.Data.Repositories
 
         Task<int> ModificarConductorAsync(Conductor conductor);
 
-        // Valida DNI (8 dígitos, único) y servicios del conductor. Estado 0 = correcto; si no, código HTTP y mensaje.
+        // Valida DNI (8 o 9 dígitos, único) y servicios del conductor. Estado 0 = correcto; si no, código HTTP y mensaje.
         Task<(int Estado, string? Mensaje)> ValidarConductorAsync(Conductor conductor, string? usuario);
 
         // Servicios de la app por empresa (tabla servicio_empresa)
